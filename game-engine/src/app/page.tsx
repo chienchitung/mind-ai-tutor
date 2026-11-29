@@ -112,7 +112,6 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
           const mappingsData = await getLessonOrderMappings();
         
           if (mappingsData.length > 0 && mappingsData[0].mapping && mappingsData[0].mapping.length > 0) {
-          console.log('Got lesson mappings:', mappingsData[0].mapping);
           
           // Create mappings in both directions
           const numberToLessonId: {[key: number]: string} = {};
@@ -139,13 +138,10 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
           
           // Ensure they're sorted by number
           mappedLessonsData.sort((a, b) => a.number - b.number);
-          
-          console.log('Mapped lessons:', mappedLessonsData);
-          
+
             activeLessons = mappedLessonsData;
             setMappedLessons(mappedLessonsData);
           } else {
-            console.log('No lesson mappings found, using default lessons');
             activeLessons = [...legacyLessons].sort((a, b) => a.number - b.number);
             setMappedLessons(activeLessons);
           }
@@ -155,8 +151,6 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
         const savedProgress = getProgress(gameId, activeLessons[0]?.lesson_id);
         const savedStudentId = localStorage.getItem(storageKey('student_id'));
         const savedCompletionTime = localStorage.getItem(storageKey('completion_time'));
-
-        console.log('Current progress:', savedProgress);
 
         setProgress(prev => ({
           ...prev,
@@ -324,7 +318,6 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     } else {
       localStorage.removeItem(storageKey('student_ref_id'));
     }
-    console.log('Setting global start_time on student ID submission:', startTime);
     setHasStudentId(true);
     setIsGuest(!studentRefId);
     setActiveStudentName(name);

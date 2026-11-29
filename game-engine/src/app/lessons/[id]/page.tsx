@@ -36,7 +36,6 @@ import { experienceForTemplate } from '@/lib/template-experience'
 import { GameLoadingShell } from '@/components/GameLoadingShell'
 import { remarkTutorLooseStrong } from '@/lib/tutor-markdown'
 
-
 const ChatMessage = ({ message, isUser, imageUrl, template }: { message: string; isUser: boolean; imageUrl?: string; template: GameVisualTemplate }) => {
   const [isTyping, setIsTyping] = useState(!isUser);
   const [displayedMessage, setDisplayedMessage] = useState('');
@@ -623,10 +622,8 @@ export default function ExcelLearningPlatform({
         const link = await getGeniallyLink(lessonState.currentLesson);
         if (link) {
           setGeniallyLink(link);
-          console.log('Fetched Genially link:', link);
         } else {
           setGeniallyLink(null);
-          console.log('No Genially link found for lesson');
         }
       } catch (error) {
         console.error('Error fetching Genially link:', error);
@@ -653,10 +650,8 @@ export default function ExcelLearningPlatform({
         const markdown = await getLessonMarkdownContent(lessonState.currentLesson);
         if (markdown) {
           setLessonMarkdown(markdown);
-          console.log('Fetched lesson markdown content');
         } else {
           setLessonMarkdown(null);
-          console.log('No markdown content found for lesson');
         }
       } catch (error) {
         console.error('Error fetching lesson markdown content:', error);
@@ -777,10 +772,7 @@ export default function ExcelLearningPlatform({
     
     const userAnswer = lessonState.answer.trim().toLowerCase();
     const correctAnswer = exercisesData[0].answer.trim().toLowerCase();
-    
-    console.log('User answer:', userAnswer);
-    console.log('Correct answer:', correctAnswer);
-    
+
     const isCorrect = userAnswer === correctAnswer;
 
     // 增加答案提交次數，僅在當前會話中計算
@@ -847,15 +839,10 @@ export default function ExcelLearningPlatform({
         
         // Get the lesson number for database compatibility
         const lessonNumber = getLessonNumber(lessonState.currentLesson);
-        console.log('Mapped lesson ID to number:', lessonState.currentLesson, ' -> ', lessonNumber);
         
         if (!lessonNumber) {
           console.error('Could not map lesson ID to a lesson number');
-          // Use a fallback numeric value
-          const fallbackLessonNumber = 1;
-          console.log('Using fallback lesson number:', fallbackLessonNumber);
-          
-          // Save learning record to Supabase with fallback number
+          // Save learning record to Supabase
           const learningRecordResult = await saveLearningRecord({
             student_id: studentId,
             student_name: studentName,
@@ -895,7 +882,6 @@ export default function ExcelLearningPlatform({
                 const lesson1StartTime = localStorage.getItem(storageKey(`lesson_${lessons[0]?.lesson_id}_start_time`));
                 if (lesson1StartTime) {
                   localStorage.setItem(storageKey('start_time'), lesson1StartTime);
-                  console.log('Setting global start_time from lesson 1:', lesson1StartTime);
                 } else {
                   // Fallback to current time if no lesson 1 start time
                   const currentTime = new Date();
@@ -903,7 +889,6 @@ export default function ExcelLearningPlatform({
                     .toISOString()
                     .replace('Z', '+08:00');
                   localStorage.setItem(storageKey('start_time'), newGlobalStartTime);
-                  console.log('Setting default global start_time:', newGlobalStartTime);
                 }
               }
 
@@ -919,25 +904,13 @@ export default function ExcelLearningPlatform({
                 const totalMinutes = Math.floor(totalTimeSpentSeconds / 60);
                 const totalSeconds = totalTimeSpentSeconds % 60;
                 const totalFormattedTime = `${totalMinutes}分${totalSeconds}秒`;
-                
-                console.log('Calculated total time:', totalFormattedTime, '(', totalTimeSpentSeconds, 'seconds)');
-                
+
                 // Save total completion time for display
                 localStorage.setItem(storageKey('completion_time'), totalFormattedTime);
                 
                 // 使用固定的 50 顆星星，這是完成所有課程後的預期星星數
                 const maxStars = gameDefinition?.settings.rewards?.claimCost ?? 50;
-                
-                console.log('Preparing leaderboard entry with TOTAL time:', {
-                  student_id: studentId,
-                  student_name: studentName,
-                  completion_time_seconds: totalTimeSpentSeconds,
-                  completion_time_string: totalFormattedTime,
-                  completed_at: utc8Time.toISOString(),
-                  stars_earned: maxStars,
-                  game_id: gameId ?? null,
-                });
-                
+
                 // Progress restored from another computer: this clock missed part of the game
                 if (wholeGameTimeKnown(gameId)) await saveLeaderboardEntry({
                   student_id: studentId,
@@ -949,7 +922,6 @@ export default function ExcelLearningPlatform({
                   game_id: gameId ?? null,
                 });
                 
-                console.log('Successfully saved to leaderboard');
               } else {
                 console.error('Unable to calculate total time: missing global start time');
               }
@@ -959,19 +931,7 @@ export default function ExcelLearningPlatform({
           }
           return;
         }
-        
-        // Log data being sent to help with debugging
-        console.log('Saving learning record:', {
-          student_id: studentId,
-          student_name: studentName,
-          lesson_id: lessonState.currentLesson, // 使用原始的 lesson_id 而不是數字
-          started_at: startTimeStr.replace('+08:00', 'Z'), // 轉換為 UTC 時間
-          completed_at: utc8Time.toISOString(),
-          time_spent_seconds: timeSpentSeconds,
-          answer_attempts: newAttemptCount,
-          game_id: gameId ?? null,
-        });
-        
+
         // Save learning record to Supabase
         const learningRecordResult = await saveLearningRecord({
           student_id: studentId,
@@ -1012,14 +972,12 @@ export default function ExcelLearningPlatform({
               const lesson1StartTime = localStorage.getItem(storageKey(`lesson_${lessons[0]?.lesson_id}_start_time`));
               if (lesson1StartTime) {
                 localStorage.setItem(storageKey('start_time'), lesson1StartTime);
-                console.log('Setting global start_time from lesson 1:', lesson1StartTime);
               } else {
                 // Fallback to current time if no lesson 1 start time
                 const currentTime = new Date();
                 const newGlobalStartTime = new Date(currentTime.toISOString())
                   .toISOString();
                 localStorage.setItem(storageKey('start_time'), newGlobalStartTime);
-                console.log('Setting default global start_time:', newGlobalStartTime);
               }
             }
 
@@ -1035,25 +993,13 @@ export default function ExcelLearningPlatform({
               const totalMinutes = Math.floor(totalTimeSpentSeconds / 60);
               const totalSeconds = totalTimeSpentSeconds % 60;
               const totalFormattedTime = `${totalMinutes}分${totalSeconds}秒`;
-              
-              console.log('Calculated total time:', totalFormattedTime, '(', totalTimeSpentSeconds, 'seconds)');
-              
+
               // Save total completion time for display
               localStorage.setItem(storageKey('completion_time'), totalFormattedTime);
               
               // 使用固定的 50 顆星星，這是完成所有課程後的預期星星數
               const maxStars = gameDefinition?.settings.rewards?.claimCost ?? 50;
-              
-              console.log('Preparing leaderboard entry with TOTAL time:', {
-                student_id: studentId,
-                student_name: studentName,
-                completion_time_seconds: totalTimeSpentSeconds,
-                completion_time_string: totalFormattedTime,
-                completed_at: utc8Time.toISOString(),
-                stars_earned: maxStars,
-                game_id: gameId ?? null,
-              });
-     
+
               // Progress restored from another computer: this clock missed part of the game
               if (wholeGameTimeKnown(gameId)) await saveLeaderboardEntry({
                 student_id: studentId,
@@ -1065,7 +1011,6 @@ export default function ExcelLearningPlatform({
                 game_id: gameId ?? null,
               });
               
-              console.log('Successfully saved to leaderboard');
             } else {
               console.error('Unable to calculate total time: missing global start time');
             }

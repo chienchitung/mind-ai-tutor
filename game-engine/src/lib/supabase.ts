@@ -235,7 +235,7 @@ export async function saveLeaderboardEntry(entry: Omit<LeaderboardEntry, 'id' | 
     if (!entry.student_id || !entry.student_name || !entry.completion_time_seconds || 
         !entry.completion_time_string || !entry.completed_at) {
       const errorMsg = 'Missing required fields for leaderboard entry';
-      console.error(errorMsg, entry);
+      console.error(errorMsg);
       throw new Error(errorMsg);
     }
     
@@ -245,12 +245,6 @@ export async function saveLeaderboardEntry(entry: Omit<LeaderboardEntry, 'id' | 
       console.error('Missing start time in localStorage');
       throw new Error('Missing start time');
     }
-
-    // 打印將要儲存的數據用於調試
-    console.log('Saving leaderboard entry:', {
-      ...entry,
-      started_at: startTime
-    });
 
     // 總是插入新記錄，並加上UUID
     const { data, error } = await supabase
