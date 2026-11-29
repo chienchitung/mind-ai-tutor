@@ -14,7 +14,7 @@ import { ClassroomSelector, ALL_CLASSROOMS, UNGROUPED_STUDENTS } from './compone
 import { TimeSpentChart } from './components/TimeSpentChart';
 import { CompletionRateChart } from './components/CompletionRateChart';
 import { ClassRouteCard } from './components/ClassRouteCard';
-import { introLessonIds, studentCompletion } from './lib/class-progress';
+import { introLessonIds, studentCompletion, withPlayableLessons } from './lib/class-progress';
 import { LearningTimeline } from './components/LearningTimeline';
 import { ExportButton } from './components/ExportButton';
 import { DateRangeSelector, dateRangeLabel } from './components/DateRangeSelector';
@@ -96,6 +96,8 @@ export default function ReportsPage() {
   const [printedAt, setPrintedAt] = useState('');
   // Add state for lessons
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  // Each game's lessons as students get them (from the game's manifest), by game id
+  const [manifestLessons, setManifestLessons] = useState<Map<string, { id: string; title: string }[]>>(new Map());
   const [questionCounts, setQuestionCounts] = useState<QuestionCount[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatError, setChatError] = useState(false);
@@ -128,6 +130,27 @@ export default function ReportsPage() {
 
     fetchGames();
   }, []);
+
+  // The lessons each game really plays, through the same function the game uses. The teacher's
+  // own lesson list can't tell: a lesson may have been deleted (the game skips it), or belong to
+  // a teammate whose lessons this viewer can't read (the game still plays it).
+  useEffect(() => {
+    if (!games.length) return;
+    let cancelled = false;
+    void (async () => {
+      const { supabase } = await import('../../lib/supabase');
+      const client = supabase() as any;
+      const entries = await Promise.all(games.map(async game => {
+        const { data, error } = await client.rpc('get_public_game_manifest', { p_game_id: game.id });
+        // Inactive games have no manifest, and a failed lookup proves nothing: keep the game's list
+        if (error || !data || !Array.isArray(data.lessons)) return null;
+        const lessons = (data.lessons as { id: string; title?: string }[]).map(lesson => ({ id: String(lesson.id), title: lesson.title ?? '' }));
+        return [game.id, lessons] as const;
+      }));
+      if (!cancelled) setManifestLessons(new Map(entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null)));
+    })().catch(error => console.error('Error loading game manifests:', error));
+    return () => { cancelled = true; };
+  }, [games]);
 
   useEffect(() => {
     const fetchClassrooms = async () => {
@@ -338,9 +361,11 @@ export default function ReportsPage() {
 
   const lessonTitleById = useMemo(() => {
     const map = new Map<string, string>();
+    // Titles from game manifests first, so a teammate's lesson in a shared game is named too
+    manifestLessons.forEach(list => list.forEach(lesson => { if (lesson.title) map.set(lesson.id, lesson.title); }));
     lessons.forEach(lesson => map.set(String(lesson.id), lesson.title));
     return map;
-  }, [lessons]);
+  }, [lessons, manifestLessons]);
 
   const titleOf = useCallback(
     (lessonId: string) => lessonTitleById.get(String(lessonId)) ?? String(lessonId),
@@ -471,13 +496,20 @@ export default function ReportsPage() {
     [filteredRecords, filteredQuestionCounts]
   );
 
+  // Each game's lessons as students play them (a lesson deleted after it was added to a game
+  // stays in the game's list, but the game skips it, so the report does too)
+  const playableGames = useMemo(
+    () => withPlayableLessons(games, new Map(Array.from(manifestLessons.entries()).map(([id, list]) => [id, list.map(lesson => lesson.id)]))),
+    [games, manifestLessons],
+  );
+
   // How far the student got in each game: lessons done out of the game's lessons. Records exist
   // only for completed lessons, so a rate over records would always read 100%. Progress is a
   // state, not an activity, so it ignores the date range (but follows the game filter).
   const gameCompletion = useMemo(() => {
-    const all = studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), games, titleOf);
+    const all = studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), playableGames, titleOf);
     return selectedGame === ALL_GAMES ? all : all.filter(game => game.gameId === selectedGame);
-  }, [learningRecords, games, titleOf, selectedGame]);
+  }, [learningRecords, playableGames, titleOf, selectedGame]);
   const completionTotals = useMemo(() => {
     const total = gameCompletion.reduce((sum, game) => sum + game.total, 0);
     const completed = gameCompletion.reduce((sum, game) => sum + game.completed, 0);
@@ -486,7 +518,7 @@ export default function ReportsPage() {
 
   // The class view needs one specific game and its lesson order
   const routeGame = selectedGame !== ALL_GAMES && selectedGame !== UNCLASSIFIED_GAME
-    ? games.find(game => game.id === selectedGame && (game.lesson_ids?.length ?? 0) > 0)
+    ? playableGames.find(game => game.id === selectedGame && (game.lesson_ids?.length ?? 0) > 0)
     : undefined;
   const routeLessonIds = useMemo(() => (routeGame?.lesson_ids ?? []).map(String), [routeGame]);
   // The intro, as the game decides it: the game's own setting, else the lesson's
@@ -518,7 +550,7 @@ export default function ReportsPage() {
     });
 
     const progressByGame = new Map(
-      studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), games, titleOf)
+      studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), playableGames, titleOf)
         .map(game => [game.gameId, game]),
     );
     return Array.from(groups.entries()).map(([key, group]) => {
@@ -532,7 +564,7 @@ export default function ReportsPage() {
         completionRate: progress ? (progress.completed / progress.total) * 100 : null,
       };
     }).sort((a, b) => b.count - a.count);
-  }, [dateScopedRecords, learningRecords, games, gameTitleById, titleOf, t]);
+  }, [dateScopedRecords, learningRecords, playableGames, gameTitleById, titleOf, t]);
 
   // Recent Learning Activities table, newest first - the underlying view
   // has no guaranteed order, so this sorts explicitly rather than assuming
