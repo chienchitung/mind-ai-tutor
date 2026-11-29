@@ -14,7 +14,7 @@ import { ClassroomSelector, ALL_CLASSROOMS, UNGROUPED_STUDENTS } from './compone
 import { TimeSpentChart } from './components/TimeSpentChart';
 import { CompletionRateChart } from './components/CompletionRateChart';
 import { ClassRouteCard } from './components/ClassRouteCard';
-import { introLessonIds, studentCompletion, withExistingLessons } from './lib/class-progress';
+import { introLessonIds, studentCompletion, withPlayableLessons } from './lib/class-progress';
 import { LearningTimeline } from './components/LearningTimeline';
 import { ExportButton } from './components/ExportButton';
 import { DateRangeSelector, dateRangeLabel } from './components/DateRangeSelector';
@@ -96,8 +96,8 @@ export default function ReportsPage() {
   const [printedAt, setPrintedAt] = useState('');
   // Add state for lessons
   const [lessons, setLessons] = useState<Lesson[]>([]);
-  // Whether the lesson list really loaded: only then can a lesson missing from it be called deleted
-  const [lessonsLoaded, setLessonsLoaded] = useState(false);
+  // Each game's lessons as students get them (from the game's manifest), by game id
+  const [manifestLessons, setManifestLessons] = useState<Map<string, { id: string; title: string }[]>>(new Map());
   const [questionCounts, setQuestionCounts] = useState<QuestionCount[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatError, setChatError] = useState(false);
@@ -130,6 +130,27 @@ export default function ReportsPage() {
 
     fetchGames();
   }, []);
+
+  // The lessons each game really plays, through the same function the game uses. The teacher's
+  // own lesson list can't tell: a lesson may have been deleted (the game skips it), or belong to
+  // a teammate whose lessons this viewer can't read (the game still plays it).
+  useEffect(() => {
+    if (!games.length) return;
+    let cancelled = false;
+    void (async () => {
+      const { supabase } = await import('../../lib/supabase');
+      const client = supabase() as any;
+      const entries = await Promise.all(games.map(async game => {
+        const { data, error } = await client.rpc('get_public_game_manifest', { p_game_id: game.id });
+        // Inactive games have no manifest, and a failed lookup proves nothing: keep the game's list
+        if (error || !data || !Array.isArray(data.lessons)) return null;
+        const lessons = (data.lessons as { id: string; title?: string }[]).map(lesson => ({ id: String(lesson.id), title: lesson.title ?? '' }));
+        return [game.id, lessons] as const;
+      }));
+      if (!cancelled) setManifestLessons(new Map(entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null)));
+    })().catch(error => console.error('Error loading game manifests:', error));
+    return () => { cancelled = true; };
+  }, [games]);
 
   useEffect(() => {
     const fetchClassrooms = async () => {
@@ -243,7 +264,6 @@ export default function ReportsPage() {
         }
 
         setLessons((data || []) as Lesson[]);
-        setLessonsLoaded(true);
       } catch (error) {
         console.error('Error in fetchLessons:', error);
       }
@@ -341,9 +361,11 @@ export default function ReportsPage() {
 
   const lessonTitleById = useMemo(() => {
     const map = new Map<string, string>();
+    // Titles from game manifests first, so a teammate's lesson in a shared game is named too
+    manifestLessons.forEach(list => list.forEach(lesson => { if (lesson.title) map.set(lesson.id, lesson.title); }));
     lessons.forEach(lesson => map.set(String(lesson.id), lesson.title));
     return map;
-  }, [lessons]);
+  }, [lessons, manifestLessons]);
 
   const titleOf = useCallback(
     (lessonId: string) => lessonTitleById.get(String(lessonId)) ?? String(lessonId),
@@ -474,12 +496,11 @@ export default function ReportsPage() {
     [filteredRecords, filteredQuestionCounts]
   );
 
-  // Each game's lessons as students play them: a lesson deleted after it was added to a game
-  // stays in the game's list but the game skips it, so the report does too.
-  // Until the lesson list has loaded (or if it failed), keep each game's list as it is.
+  // Each game's lessons as students play them (a lesson deleted after it was added to a game
+  // stays in the game's list, but the game skips it, so the report does too)
   const playableGames = useMemo(
-    () => (lessonsLoaded ? withExistingLessons(games, new Set(lessons.map(lesson => String(lesson.id)))) : games),
-    [games, lessons, lessonsLoaded],
+    () => withPlayableLessons(games, new Map(Array.from(manifestLessons.entries()).map(([id, list]) => [id, list.map(lesson => lesson.id)]))),
+    [games, manifestLessons],
   );
 
   // How far the student got in each game: lessons done out of the game's lessons. Records exist

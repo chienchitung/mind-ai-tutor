@@ -25,11 +25,15 @@ export interface RouteGame {
 }
 
 /**
- * A game's lesson list as students play it: lessons since deleted stay listed in the game's
- * settings, but the game skips them (getPublicGameManifest only returns lessons that exist).
+ * Each game's lesson list as students play it, from the game's manifest (get_public_game_manifest:
+ * only lessons that still exist, belonging to the game's owner, whatever the viewer may read).
+ * A game without a manifest (inactive, or the lookup failed) keeps its own list.
  */
-export function withExistingLessons<T extends RouteGame>(games: T[], existing: Set<string>): T[] {
-  return games.map(game => ({ ...game, lesson_ids: (game.lesson_ids ?? []).map(String).filter(id => existing.has(id)) }));
+export function withPlayableLessons<T extends RouteGame>(games: T[], playable: Map<string, string[]>): T[] {
+  return games.map(game => {
+    const lessonIds = playable.get(game.id);
+    return lessonIds ? { ...game, lesson_ids: lessonIds } : game;
+  });
 }
 
 /** Index of the furthest lesson in `lessonIds` the student completed, or -1 for none. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classRoute, furthestCompleted, introLessonIds, studentCompletion, withExistingLessons } from './class-progress';
+import { classRoute, furthestCompleted, introLessonIds, studentCompletion, withPlayableLessons } from './class-progress';
 
 const lessons = ['intro', 'l1', 'l2', 'l3'];
 const titleOf = (id: string) => ({ intro: '序章', l1: '第一關', l2: '第二關', l3: '終點' }[id] ?? id);
@@ -89,9 +89,13 @@ describe('introLessonIds', () => {
   });
 });
 
-describe('withExistingLessons', () => {
-  it('drops lessons that no longer exist, as the game does', () => {
-    const [game] = withExistingLessons([{ id: 'g', title: 'Excel', lesson_ids: ['a', 'gone', 'b'] }], new Set(['a', 'b']));
-    expect(game.lesson_ids).toEqual(['a', 'b']);
+describe('withPlayableLessons', () => {
+  it("uses the game's manifest where there is one, else the game's own list", () => {
+    const games = [
+      { id: 'g1', title: 'Excel', lesson_ids: ['a', 'gone', 'b'] },
+      { id: 'g2', title: 'Inactive', lesson_ids: ['x'] },
+    ];
+    const result = withPlayableLessons(games, new Map([['g1', ['a', 'b']]]));
+    expect(result.map(game => game.lesson_ids)).toEqual([['a', 'b'], ['x']]);
   });
 });
