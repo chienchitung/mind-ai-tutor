@@ -136,6 +136,52 @@ as $function$
     );
 $function$;
 
+-- Trims as JavaScript's String.prototype.trim does (the game compared with it before): every
+-- whitespace character, including newlines, tabs and Unicode spaces, not only ' '.
+create or replace function public._js_trim(p_value text)
+returns text
+language sql
+immutable
+set search_path to ''
+as $function$
+  select regexp_replace(
+    coalesce(p_value, ''),
+    '^[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\s\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$',
+    '', 'g');
+$function$;
+
+-- Whether a lesson is the final challenge of an active game, resolved as the game resolves roles:
+-- the game's lessonOverrides, then the lesson's metadata.game_role, and when no lesson is final,
+-- the last lesson. Null when the lesson isn't one the game plays.
+create or replace function public._is_final_lesson(p_game_id uuid, p_lesson_id text)
+returns boolean
+language plpgsql
+stable
+set search_path to ''
+as $function$
+declare
+  v_game public.digital_games%rowtype;
+  v_ids text[];
+  v_roles text[];
+  v_index integer;
+begin
+  select * into v_game from public.digital_games
+  where id = p_game_id and coalesce(is_active, false) = true;
+  if v_game.id is null then return null; end if;
+
+  select array_agg(l.id::text order by o.position),
+         array_agg(coalesce(v_game.settings #>> array['lessonOverrides', l.id::text, 'role'], l.metadata ->> 'game_role', 'standard') order by o.position)
+    into v_ids, v_roles
+  from jsonb_array_elements_text(coalesce(to_jsonb(v_game.lesson_ids), '[]'::jsonb)) with ordinality as o(lesson_id, position)
+  join public.lessons l on l.id::text = o.lesson_id and l.user_id = v_game.user_id;
+
+  v_index := array_position(v_ids, p_lesson_id);
+  if v_index is null then return null; end if;
+  return v_roles[v_index] = 'final'
+    or (not ('final' = any(v_roles)) and v_index = array_length(v_ids, 1));
+end;
+$function$;
+
 -- Checks a student's answer to a lesson's exercise. p_game_id null is the original Excel route,
 -- where the lesson must still be part of an active game. Returns
 -- { correct, explanation }: the explanation when the answer is right, or when p_reveal asks for
@@ -154,56 +200,37 @@ set search_path to 'public'
 as $function$
 declare
   v_lesson public.lessons%rowtype;
-  v_game public.digital_games%rowtype;
   v_exercise jsonb;
+  v_expected text;
   v_correct boolean;
-  v_final boolean := false;
-  v_roles text[];
-  v_ids text[];
-  v_index integer;
+  v_final boolean;
 begin
   if p_lesson_id is null or char_length(p_lesson_id) > 64 then raise exception 'INVALID_LESSON'; end if;
   if p_answer is not null and char_length(p_answer) > 2000 then raise exception 'ANSWER_TOO_LONG'; end if;
 
   if p_game_id is null then
-    select l.* into v_lesson from public.lessons l
-    where l.id::text = p_lesson_id
-      and exists (
-        select 1 from public.digital_games g
-        where coalesce(g.is_active, false) = true
-          and g.user_id = l.user_id
-          and to_jsonb(g.lesson_ids) ? p_lesson_id
-      );
-    if v_lesson.id is null then raise exception 'LESSON_NOT_FOUND'; end if;
-    v_final := coalesce(v_lesson.metadata ->> 'game_role', '') = 'final';
+    -- The original Excel route: the lesson must be in an active game, and it is the final
+    -- challenge if it is one in any of them
+    select bool_or(public._is_final_lesson(g.id, p_lesson_id))
+      into v_final
+    from public.digital_games g
+    join public.lessons l on l.id::text = p_lesson_id and l.user_id = g.user_id
+    where coalesce(g.is_active, false) = true
+      and to_jsonb(g.lesson_ids) ? p_lesson_id;
   else
-    select * into v_game from public.digital_games
-    where id = p_game_id and coalesce(is_active, false) = true;
-    if v_game.id is null then raise exception 'LESSON_NOT_FOUND'; end if;
-
-    -- The lessons the game plays, in order, with their roles as the game resolves them
-    select array_agg(l.id::text order by o.position),
-           array_agg(coalesce(v_game.settings #>> array['lessonOverrides', l.id::text, 'role'], l.metadata ->> 'game_role', 'standard') order by o.position)
-      into v_ids, v_roles
-    from jsonb_array_elements_text(coalesce(to_jsonb(v_game.lesson_ids), '[]'::jsonb)) with ordinality as o(lesson_id, position)
-    join public.lessons l on l.id::text = o.lesson_id and l.user_id = v_game.user_id;
-
-    v_index := array_position(v_ids, p_lesson_id);
-    if v_index is null then raise exception 'LESSON_NOT_FOUND'; end if;
-    select * into v_lesson from public.lessons where id::text = p_lesson_id;
-    -- When no lesson is the final one, the last lesson is the final challenge
-    v_final := v_roles[v_index] = 'final'
-      or (not ('final' = any(v_roles)) and v_index = array_length(v_ids, 1));
+    v_final := public._is_final_lesson(p_game_id, p_lesson_id);
   end if;
+  if v_final is null then raise exception 'LESSON_NOT_FOUND'; end if;
 
+  select * into v_lesson from public.lessons where id::text = p_lesson_id;
   v_exercise := public._first_exercise(to_jsonb(v_lesson.practice_exercises));
   if v_exercise is null or jsonb_typeof(v_exercise) <> 'object' then
     return jsonb_build_object('correct', false, 'explanation', null);
   end if;
 
-  v_correct := p_answer is not null
-    and lower(btrim(p_answer)) = lower(btrim(coalesce(v_exercise ->> 'answer', '')))
-    and btrim(coalesce(v_exercise ->> 'answer', '')) <> '';
+  -- Compared as the game compared in the browser: trimmed, case-insensitive
+  v_expected := lower(public._js_trim(v_exercise ->> 'answer'));
+  v_correct := p_answer is not null and v_expected <> '' and lower(public._js_trim(p_answer)) = v_expected;
 
   return jsonb_build_object(
     'correct', v_correct,
@@ -217,6 +244,8 @@ $function$;
 
 revoke all on function public._public_exercises(jsonb) from public, anon, authenticated;
 revoke all on function public._first_exercise(jsonb) from public, anon, authenticated;
+revoke all on function public._js_trim(text) from public, anon, authenticated;
+revoke all on function public._is_final_lesson(uuid, text) from public, anon, authenticated;
 revoke all on function public.get_public_lesson(text) from public;
 grant execute on function public.get_public_lesson(text) to anon, authenticated;
 revoke all on function public.check_lesson_answer(uuid, text, text, boolean) from public;
