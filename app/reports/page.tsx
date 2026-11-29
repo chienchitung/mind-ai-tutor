@@ -96,6 +96,8 @@ export default function ReportsPage() {
   const [printedAt, setPrintedAt] = useState('');
   // Add state for lessons
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  // Whether the lesson list really loaded: only then can a lesson missing from it be called deleted
+  const [lessonsLoaded, setLessonsLoaded] = useState(false);
   const [questionCounts, setQuestionCounts] = useState<QuestionCount[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatError, setChatError] = useState(false);
@@ -241,6 +243,7 @@ export default function ReportsPage() {
         }
 
         setLessons((data || []) as Lesson[]);
+        setLessonsLoaded(true);
       } catch (error) {
         console.error('Error in fetchLessons:', error);
       }
@@ -473,9 +476,10 @@ export default function ReportsPage() {
 
   // Each game's lessons as students play them: a lesson deleted after it was added to a game
   // stays in the game's list but the game skips it, so the report does too.
+  // Until the lesson list has loaded (or if it failed), keep each game's list as it is.
   const playableGames = useMemo(
-    () => withExistingLessons(games, new Set(lessons.map(lesson => String(lesson.id)))),
-    [games, lessons],
+    () => (lessonsLoaded ? withExistingLessons(games, new Set(lessons.map(lesson => String(lesson.id)))) : games),
+    [games, lessons, lessonsLoaded],
   );
 
   // How far the student got in each game: lessons done out of the game's lessons. Records exist
