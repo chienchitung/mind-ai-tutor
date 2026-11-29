@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classRoute, furthestCompleted, studentCompletion } from './class-progress';
+import { classRoute, furthestCompleted, introLessonIds, studentCompletion } from './class-progress';
 
 const lessons = ['intro', 'l1', 'l2', 'l3'];
 const titleOf = (id: string) => ({ intro: '序章', l1: '第一關', l2: '第二關', l3: '終點' }[id] ?? id);
@@ -74,5 +74,17 @@ describe('studentCompletion', () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ gameId: 'g1', completed: 3, total: 4 });
     expect(result[0].lessons.map(lesson => lesson.done)).toEqual([true, true, true, false]);
+  });
+});
+
+describe('introLessonIds', () => {
+  const roles = (map: Record<string, string>) => (id: string) => map[id];
+  it('finds the lessons marked intro', () => {
+    expect(introLessonIds(['a', 'b', 'c'], roles({ a: 'intro', c: 'final' }))).toEqual(['a']);
+  });
+  it('treats the last lesson as the final challenge when none is final, as the game does', () => {
+    expect(introLessonIds(['a', 'b'], roles({ a: 'intro', b: 'intro' }))).toEqual(['a']);
+    expect(introLessonIds(['a'], roles({ a: 'intro' }))).toEqual([]);
+    expect(introLessonIds([], roles({}))).toEqual([]);
   });
 });

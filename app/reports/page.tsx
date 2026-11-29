@@ -14,7 +14,7 @@ import { ClassroomSelector, ALL_CLASSROOMS, UNGROUPED_STUDENTS } from './compone
 import { TimeSpentChart } from './components/TimeSpentChart';
 import { CompletionRateChart } from './components/CompletionRateChart';
 import { ClassRouteCard } from './components/ClassRouteCard';
-import { studentCompletion } from './lib/class-progress';
+import { introLessonIds, studentCompletion } from './lib/class-progress';
 import { LearningTimeline } from './components/LearningTimeline';
 import { ExportButton } from './components/ExportButton';
 import { DateRangeSelector, dateRangeLabel } from './components/DateRangeSelector';
@@ -490,11 +490,10 @@ export default function ReportsPage() {
     : undefined;
   const routeLessonIds = useMemo(() => (routeGame?.lesson_ids ?? []).map(String), [routeGame]);
   // The intro, as the game decides it: the game's own setting, else the lesson's
-  const routeIntroIds = useMemo(() => routeLessonIds.filter(id => {
-    const role = routeGame?.settings?.lessonOverrides?.[id]?.role
-      ?? lessons.find(lesson => String(lesson.id) === id)?.metadata?.game_role;
-    return role === 'intro';
-  }), [routeLessonIds, routeGame, lessons]);
+  const routeIntroIds = useMemo(() => introLessonIds(routeLessonIds, id =>
+    routeGame?.settings?.lessonOverrides?.[id]?.role
+      ?? lessons.find(lesson => String(lesson.id) === id)?.metadata?.game_role,
+  ), [routeLessonIds, routeGame, lessons]);
 
   // Per-game comparison for the selected student, independent of the game
   // filter above - this is what answers "how does this student's behavior

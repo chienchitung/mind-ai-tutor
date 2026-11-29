@@ -40,6 +40,16 @@ function recordOwner(record: ProgressRecord) {
   return String(record.student_ref_id || record.student_id || '');
 }
 
+/**
+ * The game's intro lessons, resolved as the game resolves roles (game-engine's getPublicGameManifest):
+ * when no lesson is the final one, the last lesson becomes the final challenge whatever its role.
+ */
+export function introLessonIds(lessonIds: string[], roleOf: (lessonId: string) => string | undefined): string[] {
+  const roles = lessonIds.map(id => roleOf(id));
+  if (roles.length > 0 && !roles.includes('final')) roles[roles.length - 1] = 'final';
+  return lessonIds.filter((_, index) => roles[index] === 'intro');
+}
+
 export interface RouteStop {
   lessonId: string;
   index: number;
