@@ -172,7 +172,8 @@ export interface LessonOrderMapping {
 
 export interface ChatMessageRecord {
   id?: string;
-  learning_record_id: string
+  /** Null for a message saved as sent, before the lesson is completed (see attachLessonChatMessages) */
+  learning_record_id: string | null
   student_id: string
   student_ref_id?: string | null
   lesson_id: string
@@ -509,7 +510,7 @@ export async function saveChatMessage(message: Omit<ChatMessageRecord, 'id'>) {
   try {
     if (!hasLinkedStudent(message.game_id)) return null;
     // Validate input data
-    if (!message.learning_record_id || !message.student_id || !message.lesson_id || !message.message_content) {
+    if (!message.student_id || !message.lesson_id || !message.message_content) {
       throw new Error('Missing required fields for chat message');
     }
 
@@ -534,6 +535,27 @@ export async function saveChatMessage(message: Omit<ChatMessageRecord, 'id'>) {
   } catch (error) {
     console.error('Error in saveChatMessage:', error instanceof Error ? error.message : JSON.stringify(error));
     // Don't throw to prevent breaking the chat flow
+    return null;
+  }
+}
+
+/**
+ * At lesson completion: links the student's messages for the lesson that were saved as sent
+ * (no learning record yet) to the new record, and adds their questions to its count.
+ * Returns the questions attached, or null when that failed.
+ */
+export async function attachLessonChatMessages(learningRecordId: string, gameId?: string | null): Promise<number | null> {
+  try {
+    const studentRefId = getStoredStudentRefId(gameId);
+    if (!studentRefId) return null;
+    const { data, error } = await supabase.rpc('attach_lesson_chat_messages', {
+      p_learning_record_id: learningRecordId,
+      p_student_ref_id: studentRefId,
+    });
+    if (error) throw error;
+    return typeof data === 'number' ? data : null;
+  } catch (error) {
+    console.error('Error in attachLessonChatMessages:', error instanceof Error ? error.message : JSON.stringify(error));
     return null;
   }
 }
