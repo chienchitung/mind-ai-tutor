@@ -23,7 +23,7 @@ import { initialLessonTab, introMentorPrompts, lessonStage, mentorGreeting, ment
 import { attachLessonChatMessages, getLearningRecordId, getOrCreateQuestionCount, incrementQuestionCount, saveChatMessage, saveGuestChatMessage, hasLinkedStudent } from '@/lib/supabase'
 import { LessonChatLog, type LoggedMessage } from '@/lib/chat-log'
 import { getPublicGameManifest } from '@/lib/game-manifest'
-import { gameStorageKey } from '@/lib/game-storage'
+import { claimAssignment, gameStorageKey } from '@/lib/game-storage'
 import { getDeviceId } from '@/lib/device-id'
 import type { Lesson } from '@/types/lesson'
 import type { GameDefinition } from '@/types/game'
@@ -364,11 +364,7 @@ export default function ExcelLearningPlatform({
 
   useEffect(() => {
     if (!gameId) return;
-    if (assignmentId) {
-      localStorage.setItem(storageKey('game_assignment_id'), assignmentId);
-    } else {
-      localStorage.removeItem(storageKey('game_assignment_id'));
-    }
+    claimAssignment(gameId, assignmentId ?? null);
     getPublicGameManifest(gameId)
       .then(manifest => {
         if (!manifest.lessons.some(lesson => lesson.lesson_id === resolvedParams.id)) {
@@ -384,6 +380,17 @@ export default function ExcelLearningPlatform({
       })
       .finally(() => setGameLoading(false));
   }, [gameId, assignmentId, resolvedParams.id]);
+
+  useEffect(() => {
+    if (!gameId) return;
+    // Another tab of this game on another class link may have taken the shared assignment
+    // pointer: take it back when this one is in front again, so this lesson keeps its own sign-in
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') claimAssignment(gameId, assignmentId ?? null);
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+    return () => document.removeEventListener('visibilitychange', handleVisible);
+  }, [gameId, assignmentId]);
   const [showRewardDialog, setShowRewardDialog] = useState(false);
   const [completionTime, setCompletionTime] = useState<string | null>(null);
   const [playerRank, setPlayerRank] = useState<number | null>(null);
