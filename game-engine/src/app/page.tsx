@@ -1,12 +1,12 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Check, KeyRound, Trophy, UserRound } from "lucide-react"
 import { QuestHome } from "@/components/QuestHome"
 import { lessons as legacyLessons } from '@/data/lessons'
 import { fileProgressUnder, getProgress, mergeCompletedLessons, progressOwner, resetProgress } from '@/lib/progress'
 import { getPublicGameManifest } from '@/lib/game-manifest'
-import { gameStorageKey } from '@/lib/game-storage'
+import { claimAssignment, gameStorageKey, storageChangeConcerns } from '@/lib/game-storage'
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -78,6 +78,8 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
 
   // Add state for mapped lessons
   const [mappedLessons, setMappedLessons] = useState<Lesson[]>(gameId ? [] : legacyLessons);
+  // On the plain link, the class link a roster code resolved to (reset when the URL changes)
+  const resolvedAssignment = useRef<string | null>(null);
   const storageKey = (key: string) => gameStorageKey(gameId, key);
   // No leading /games here - basePath already adds it to every next/link href
   // and router.push() call.
@@ -87,6 +89,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
       : `/lessons/${lessonId}`;
   
   useEffect(() => {
+    resolvedAssignment.current = null;
     const fetchProgressAndMappings = async () => {
       try {
         setLoadError(null);
@@ -94,11 +97,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
         let manifestRewards: GameDefinition['settings']['rewards'];
 
         if (gameId) {
-          if (assignmentId) {
-            localStorage.setItem(storageKey('game_assignment_id'), assignmentId);
-          } else {
-            localStorage.removeItem(storageKey('game_assignment_id'));
-          }
+          claimAssignment(gameId, assignmentId ?? resolvedAssignment.current);
           const manifest = await getPublicGameManifest(gameId);
           if (manifest.lessons.length === 0) {
             throw new Error('這款遊戲尚未設定任何關卡');
@@ -199,14 +198,21 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     
     fetchProgressAndMappings();
     
-    // Set up a listener for localStorage changes from other tabs/windows
-    const handleStorageChange = () => {
-      fetchProgressAndMappings();
+    // Another tab changed this link's progress or sign-in: show it here too
+    const handleStorageChange = (event: StorageEvent) => {
+      if (storageChangeConcerns(gameId, assignmentId ?? resolvedAssignment.current, event.key)) fetchProgressAndMappings();
     };
-    
+    // Another tab of this game on another class link may have taken the shared assignment
+    // pointer: take it back when this one is in front again
+    const handleVisible = () => {
+      if (gameId && document.visibilityState === 'visible') claimAssignment(gameId, assignmentId ?? resolvedAssignment.current);
+    };
+
     window.addEventListener('storage', handleStorageChange);
+    document.addEventListener('visibilitychange', handleVisible);
     return () => {
       window.removeEventListener('storage', handleStorageChange);
+      document.removeEventListener('visibilitychange', handleVisible);
     };
   }, [gameId, assignmentId]);
   
@@ -284,7 +290,8 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     resolvedAssignmentId?: string | null,
   ) => {
     if (gameId && resolvedAssignmentId) {
-      localStorage.setItem(storageKey('game_assignment_id'), resolvedAssignmentId);
+      resolvedAssignment.current = resolvedAssignmentId;
+      claimAssignment(gameId, resolvedAssignmentId);
     }
     // 正確處理 UTC+8 時間
     const now = new Date();
