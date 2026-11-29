@@ -12,7 +12,7 @@ import { lessons as legacyLessons } from '@/data/lessons'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { State, type ChatMessage } from '@/types/lesson'
-import { getProgress, updateLessonProgress } from '@/lib/progress'
+import { getProgress, updateLessonProgress, wholeGameTimeKnown } from '@/lib/progress'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, supabase, getGeniallyLink, getLessonMarkdownContent } from '@/lib/supabase'
 import ReactMarkdown from 'react-markdown';
@@ -934,7 +934,8 @@ export default function ExcelLearningPlatform({
                   game_id: gameId ?? null,
                 });
                 
-                await saveLeaderboardEntry({
+                // Progress restored from another computer: this clock missed part of the game
+                if (wholeGameTimeKnown(gameId)) await saveLeaderboardEntry({
                   student_id: studentId,
                   student_name: studentName,
                   completion_time_seconds: totalTimeSpentSeconds,
@@ -1049,7 +1050,8 @@ export default function ExcelLearningPlatform({
                 game_id: gameId ?? null,
               });
      
-              await saveLeaderboardEntry({
+              // Progress restored from another computer: this clock missed part of the game
+              if (wholeGameTimeKnown(gameId)) await saveLeaderboardEntry({
                 student_id: studentId,
                 student_name: studentName,
                 completion_time_seconds: totalTimeSpentSeconds,

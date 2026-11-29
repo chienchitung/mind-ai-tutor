@@ -74,3 +74,22 @@ describe('IslandMap unlock celebration', () => {
     expect(summary?.textContent).toMatch(/共 6 站，已完成 2 站，目前在「.*第 2 關」/)
   })
 })
+
+describe('IslandMap controls hint', () => {
+  const render = () => act(() => root.render(<IslandMap template="discovery" gameId="g" lessons={lessons} completedLessons={[]} signedIn href={id => `/x/${id}`} onUnavailable={() => {}} />))
+  const button = (text: string) => Array.from(container.querySelectorAll('button')).find(b => b.textContent?.includes(text) || b.getAttribute('aria-label') === text)
+
+  it('shows how to move until closed, then stays behind the help button', () => {
+    render()
+    expect(container.querySelector('.island-hint')?.textContent).toContain('點選關卡')
+    expect(container.querySelector('.island-hint')?.textContent).toContain('Tab')
+    act(() => button('知道了')!.click())
+    expect(container.querySelector('.island-hint')).toBeNull()
+    expect(window.localStorage.getItem('quest-island-hint:dismissed')).toBe('1')
+    act(() => root.unmount()); root = createRoot(container)
+    render()
+    expect(container.querySelector('.island-hint')).toBeNull()
+    act(() => button('島嶼操作說明')!.click())
+    expect(container.querySelector('.island-hint')).not.toBeNull()
+  })
+})

@@ -3,13 +3,19 @@ import { gameStorageKey } from '../game-storage'
 /**
  * When the student comes back to the island having opened a new stop, the player walks there
  * from where they last saw it and the stop celebrates. The stop they last saw is kept per game
- * (and per class assignment, like the rest of the game's local progress).
+ * (per class assignment and per student, like the rest of the game's local progress).
  */
 const SEEN_KEY = 'island_seen_stop'
 
+/** Kept per student, like their progress, so students sharing a computer don't trade arrivals. */
+function seenKey(gameId?: string) {
+  const student = window.localStorage.getItem(gameStorageKey(gameId, 'student_id'))
+  return gameStorageKey(gameId, student ? `${SEEN_KEY}:${student}` : SEEN_KEY)
+}
+
 export function readSeenStop(gameId?: string): number | null {
   try {
-    const value = window.localStorage.getItem(gameStorageKey(gameId, SEEN_KEY))
+    const value = window.localStorage.getItem(seenKey(gameId))
     if (value === null) return null
     const index = Number.parseInt(value, 10)
     return Number.isInteger(index) && index >= 0 ? index : null
@@ -19,7 +25,7 @@ export function readSeenStop(gameId?: string): number | null {
 }
 
 export function rememberSeenStop(gameId: string | undefined, index: number) {
-  try { window.localStorage.setItem(gameStorageKey(gameId, SEEN_KEY), String(index)) } catch { /* the celebration is optional */ }
+  try { window.localStorage.setItem(seenKey(gameId), String(index)) } catch { /* the celebration is optional */ }
 }
 
 /**
