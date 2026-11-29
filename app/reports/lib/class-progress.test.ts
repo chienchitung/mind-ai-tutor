@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classRoute, furthestCompleted, introLessonIds, studentCompletion } from './class-progress';
+import { classRoute, furthestCompleted, introLessonIds, studentCompletion, withExistingLessons } from './class-progress';
 
 const lessons = ['intro', 'l1', 'l2', 'l3'];
 const titleOf = (id: string) => ({ intro: '序章', l1: '第一關', l2: '第二關', l3: '終點' }[id] ?? id);
@@ -86,5 +86,12 @@ describe('introLessonIds', () => {
     expect(introLessonIds(['a', 'b'], roles({ a: 'intro', b: 'intro' }))).toEqual(['a']);
     expect(introLessonIds(['a'], roles({ a: 'intro' }))).toEqual([]);
     expect(introLessonIds([], roles({}))).toEqual([]);
+  });
+});
+
+describe('withExistingLessons', () => {
+  it('drops lessons that no longer exist, as the game does', () => {
+    const [game] = withExistingLessons([{ id: 'g', title: 'Excel', lesson_ids: ['a', 'gone', 'b'] }], new Set(['a', 'b']));
+    expect(game.lesson_ids).toEqual(['a', 'b']);
   });
 });

@@ -14,7 +14,7 @@ import { ClassroomSelector, ALL_CLASSROOMS, UNGROUPED_STUDENTS } from './compone
 import { TimeSpentChart } from './components/TimeSpentChart';
 import { CompletionRateChart } from './components/CompletionRateChart';
 import { ClassRouteCard } from './components/ClassRouteCard';
-import { introLessonIds, studentCompletion } from './lib/class-progress';
+import { introLessonIds, studentCompletion, withExistingLessons } from './lib/class-progress';
 import { LearningTimeline } from './components/LearningTimeline';
 import { ExportButton } from './components/ExportButton';
 import { DateRangeSelector, dateRangeLabel } from './components/DateRangeSelector';
@@ -471,13 +471,20 @@ export default function ReportsPage() {
     [filteredRecords, filteredQuestionCounts]
   );
 
+  // Each game's lessons as students play them: a lesson deleted after it was added to a game
+  // stays in the game's list but the game skips it, so the report does too.
+  const playableGames = useMemo(
+    () => withExistingLessons(games, new Set(lessons.map(lesson => String(lesson.id)))),
+    [games, lessons],
+  );
+
   // How far the student got in each game: lessons done out of the game's lessons. Records exist
   // only for completed lessons, so a rate over records would always read 100%. Progress is a
   // state, not an activity, so it ignores the date range (but follows the game filter).
   const gameCompletion = useMemo(() => {
-    const all = studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), games, titleOf);
+    const all = studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), playableGames, titleOf);
     return selectedGame === ALL_GAMES ? all : all.filter(game => game.gameId === selectedGame);
-  }, [learningRecords, games, titleOf, selectedGame]);
+  }, [learningRecords, playableGames, titleOf, selectedGame]);
   const completionTotals = useMemo(() => {
     const total = gameCompletion.reduce((sum, game) => sum + game.total, 0);
     const completed = gameCompletion.reduce((sum, game) => sum + game.completed, 0);
@@ -486,7 +493,7 @@ export default function ReportsPage() {
 
   // The class view needs one specific game and its lesson order
   const routeGame = selectedGame !== ALL_GAMES && selectedGame !== UNCLASSIFIED_GAME
-    ? games.find(game => game.id === selectedGame && (game.lesson_ids?.length ?? 0) > 0)
+    ? playableGames.find(game => game.id === selectedGame && (game.lesson_ids?.length ?? 0) > 0)
     : undefined;
   const routeLessonIds = useMemo(() => (routeGame?.lesson_ids ?? []).map(String), [routeGame]);
   // The intro, as the game decides it: the game's own setting, else the lesson's
@@ -518,7 +525,7 @@ export default function ReportsPage() {
     });
 
     const progressByGame = new Map(
-      studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), games, titleOf)
+      studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), playableGames, titleOf)
         .map(game => [game.gameId, game]),
     );
     return Array.from(groups.entries()).map(([key, group]) => {
@@ -532,7 +539,7 @@ export default function ReportsPage() {
         completionRate: progress ? (progress.completed / progress.total) * 100 : null,
       };
     }).sort((a, b) => b.count - a.count);
-  }, [dateScopedRecords, learningRecords, games, gameTitleById, titleOf, t]);
+  }, [dateScopedRecords, learningRecords, playableGames, gameTitleById, titleOf, t]);
 
   // Recent Learning Activities table, newest first - the underlying view
   // has no guaranteed order, so this sorts explicitly rather than assuming
