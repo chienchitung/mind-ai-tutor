@@ -20,7 +20,8 @@ import remarkGfm from 'remark-gfm'
 import { MentorAvatar } from '@/components/MentorAvatar'
 import { LessonAnswer, LessonMarkdown, ChallengeHeading } from '@/components/LessonChallenge'
 import { initialLessonTab, introMentorPrompts, lessonStage, mentorGreeting, mentorPrompts } from '@/lib/lesson-presentation'
-import { getLearningRecordId, getOrCreateQuestionCount, incrementQuestionCount, saveChatMessage, saveGuestChatMessage, hasLinkedStudent } from '@/lib/supabase'
+import { attachLessonChatMessages, getLearningRecordId, getOrCreateQuestionCount, incrementQuestionCount, saveChatMessage, saveGuestChatMessage, hasLinkedStudent } from '@/lib/supabase'
+import { LessonChatLog, type LoggedMessage } from '@/lib/chat-log'
 import { getPublicGameManifest } from '@/lib/game-manifest'
 import { gameStorageKey } from '@/lib/game-storage'
 import { getDeviceId } from '@/lib/device-id'
@@ -419,15 +420,11 @@ export default function ExcelLearningPlatform({
   // 追蹤"檢查答案"的嘗試次數
   const [answerAttempts, setAnswerAttempts] = useState<number>(0);
 
-  // 添加用於暫存對話記錄和提問次數的 state
-  const [pendingChatMessages, setPendingChatMessages] = useState<Array<{
-    content: string;
-    is_user: boolean;
-    timestamp: string;
-    imageUrl?: string;
-  }>>([]);
-  
-  const [pendingQuestionCount, setPendingQuestionCount] = useState<number>(0);
+  // This lesson's AI tutor chat, for a linked student: saved as it is sent and tied to the
+  // learning record when the lesson is completed (see lib/chat-log.ts)
+  const chatLogRef = useRef<LessonChatLog | null>(null);
+  if (!chatLogRef.current) chatLogRef.current = new LessonChatLog();
+  const chatLog = chatLogRef.current;
 
   // 添加 lessonMarkdown 狀態
   const [lessonMarkdown, setLessonMarkdown] = useState<string | null>(null);
@@ -754,8 +751,8 @@ export default function ExcelLearningPlatform({
     // Save initial welcome message to local state instead of Supabase
     const saveInitialMessage = () => {
       try {
-        // Add welcome message to pending messages
-        setPendingChatMessages([{
+        // The greeting opens the lesson's chat; it is saved with the first question
+        chatLog.reset([{
           content: mentorGreeting(currentLesson?.title, currentLesson?.mission?.mentorMessage, mentor.name, mentor.greetingLead),
           is_user: false,
           timestamp: new Date().toISOString(),
@@ -766,7 +763,7 @@ export default function ExcelLearningPlatform({
     };
     
     saveInitialMessage();
-  }, [lessonState.currentLesson, currentLesson?.title, currentLesson?.mission?.mentorMessage, mentor.name, mentor.greetingLead]);
+  }, [chatLog, lessonState.currentLesson, currentLesson?.title, currentLesson?.mission?.mentorMessage, mentor.name, mentor.greetingLead]);
 
   const handleAnswerSubmit = async () => {
     if (!exercisesData || exercisesData.length === 0) return;
@@ -1274,19 +1271,10 @@ export default function ExcelLearningPlatform({
           await incrementQuestionCount(questionCountRecord.id, gameId);
         }
       } else {
-        // 未完成課程或沒有 learning_record_id，先暫存
-        setPendingChatMessages(prev => [
-          ...prev, 
-          {
-            content: newMessage.content,
-            is_user: true,
-            timestamp: new Date().toISOString(),
-            imageUrl: currentImageUrl ? currentImageUrl : undefined
-          }
-        ]);
-        
-        // 增加暫存提問次數
-        setPendingQuestionCount(prev => prev + 1);
+        // 未完成課程：立即儲存（尚未連到學習紀錄），完成關卡時再連上
+        // A picture sent without text is saved as a note that one was sent (the image itself is not stored)
+        const content = newMessage.content || (currentImageUrl ? '（傳送了一張圖片）' : '');
+        void chatLog.add({ content, is_user: true, timestamp: new Date().toISOString() }, saveAsSent);
       }
       
       // 立即添加一個空的機器人消息來顯示打字動畫
@@ -1376,15 +1364,8 @@ export default function ExcelLearningPlatform({
           game_id: gameId ?? null,
         });
       } else {
-        // 未完成課程或沒有 learning_record_id，先暫存
-        setPendingChatMessages(prev => [
-          ...prev,
-          {
-            content: aiResponse,
-            is_user: false,
-            timestamp: new Date().toISOString()
-          }
-        ]);
+        // 未完成課程：立即儲存（尚未連到學習紀錄），完成關卡時再連上
+        void chatLog.add({ content: aiResponse, is_user: false, timestamp: new Date().toISOString() }, saveAsSent);
       }
       
       // 更新機器人的實際回應
@@ -1435,46 +1416,50 @@ export default function ExcelLearningPlatform({
     });
   };
 
-  // 添加一個儲存暫存聊天記錄到 Supabase 的函數
+  // Saves one message of the lesson's chat before the lesson is completed (no learning record yet)
+  const saveAsSent = async (message: LoggedMessage) => {
+    const studentId = localStorage.getItem(storageKey('student_id'));
+    if (!studentId) return false;
+    const saved = await saveChatMessage({
+      learning_record_id: null,
+      student_id: studentId,
+      lesson_id: lessonState.currentLesson,
+      message_content: message.content,
+      is_user: message.is_user,
+      timestamp: message.timestamp,
+      game_id: gameId ?? null,
+    });
+    return saved !== null;
+  };
+
+  // The lesson was completed: tie its chat to the new learning record and count its questions
   const savePendingChatData = async (learningRecordId: string) => {
     try {
       const studentId = localStorage.getItem(storageKey('student_id')) || 'anonymous';
-      
-      // 儲存所有暫存的聊天訊息
-      for (const message of pendingChatMessages) {
-        await saveChatMessage({
+      const lessonId = lessonState.currentLesson;
+      await chatLog.complete({
+        attach: () => attachLessonChatMessages(learningRecordId, gameId),
+        // Not saved as sent (offline, or before the database could take it): saved with the record
+        saveWithRecord: message => saveChatMessage({
           learning_record_id: learningRecordId,
           student_id: studentId,
-          lesson_id: lessonState.currentLesson,
+          lesson_id: lessonId,
           message_content: message.content,
           is_user: message.is_user,
           timestamp: message.timestamp,
           game_id: gameId ?? null,
-        });
-      }
-      
-      // 創建或更新問題計數記錄
-      if (pendingQuestionCount > 0) {
-        const questionCountRecord = await getOrCreateQuestionCount({
-          learning_record_id: learningRecordId,
-          student_id: studentId,
-          lesson_id: lessonState.currentLesson,
-          game_id: gameId ?? null,
-        });
-        
-        if (questionCountRecord) {
-          // 更新為累計的提問次數
-          for (let i = 0; i < pendingQuestionCount; i++) {
-            await incrementQuestionCount(questionCountRecord.id, gameId);
-          }
-        }
-      }
-      
-      // 清空暫存資料
-      setPendingChatMessages([]);
-      setPendingQuestionCount(0);
-      
-      console.log('Successfully saved all pending chat data to Supabase');
+        }),
+        countQuestions: async count => {
+          const questionCountRecord = await getOrCreateQuestionCount({
+            learning_record_id: learningRecordId,
+            student_id: studentId,
+            lesson_id: lessonId,
+            game_id: gameId ?? null,
+          });
+          if (!questionCountRecord) return;
+          for (let i = 0; i < count; i++) await incrementQuestionCount(questionCountRecord.id, gameId);
+        },
+      });
     } catch (error) {
       console.error('Error saving pending chat data:', error);
     }

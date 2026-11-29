@@ -95,7 +95,14 @@ function SessionCard({
         className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold">{session.lessonTitle}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-sm font-semibold">{session.lessonTitle}</span>
+            {session.inProgress && (
+              <span className="shrink-0 rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground">
+                {chinese ? '這關還沒完成' : 'Lesson not completed yet'}
+              </span>
+            )}
+          </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
             {formatTime(session.startedAt)} · {chinese ? `${session.questionCount} 則提問` : `${session.questionCount} questions`}
           </span>

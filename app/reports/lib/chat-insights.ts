@@ -17,6 +17,8 @@ export interface ChatSession {
   startedAt: number;
   messages: ChatMessage[];
   questionCount: number;
+  /** Not tied to a learning record yet: the lesson isn't completed (messages are saved as they are sent). */
+  inProgress: boolean;
 }
 
 type TitleOf = (lessonId: string) => string;
@@ -39,8 +41,8 @@ export function filterChatMessages(
 export function groupChatSessions(messages: ChatMessage[], titleOf: TitleOf): ChatSession[] {
   const groups = new Map<string, ChatMessage[]>();
   for (const message of messages) {
-    // Messages saved without a record id still belong together per lesson.
-    const key = message.learning_record_id ?? `lesson:${message.lesson_id}`;
+    // Messages of a lesson not completed yet have no record id: they belong together per game and lesson.
+    const key = message.learning_record_id ?? `lesson:${message.game_id ?? ''}:${message.lesson_id}`;
     groups.set(key, [...(groups.get(key) ?? []), message]);
   }
   return Array.from(groups.entries())
@@ -53,6 +55,7 @@ export function groupChatSessions(messages: ChatMessage[], titleOf: TitleOf): Ch
         startedAt: time(sorted[0]),
         messages: sorted,
         questionCount: sorted.filter(message => message.is_user).length,
+        inProgress: !sorted[0].learning_record_id,
       };
     })
     .sort((a, b) => b.startedAt - a.startedAt);

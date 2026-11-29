@@ -5,7 +5,7 @@ import {
 
 const titleOf = (id: string) => ({ l1: '函數入門', l2: '條件判斷' }[id] ?? id);
 
-const msg = (id: string, record: string, lesson: string, isUser: boolean, timestamp: string, content: string, game: string | null = 'g1'): ChatMessage => ({
+const msg = (id: string, record: string | null, lesson: string, isUser: boolean, timestamp: string, content: string, game: string | null = 'g1'): ChatMessage => ({
   id, learning_record_id: record, lesson_id: lesson, is_user: isUser, timestamp, message_content: content, game_id: game,
 });
 
@@ -34,6 +34,18 @@ describe('groupChatSessions / summarizeChat', () => {
       ['r1', '函數入門', 2],
     ]);
     expect(sessions[1].messages.map(m => m.id)).toEqual(['1', '2', '3', '4']);
+    expect(sessions.map(s => s.inProgress)).toEqual([false, false]);
+  });
+
+  it('keeps the chat of a lesson not completed yet together per game and lesson, marked in progress', () => {
+    const sessions = groupChatSessions([
+      msg('a', null, 'l1', true, '2026-09-21T09:00:00Z', '還沒完成時問的'),
+      msg('b', null, 'l1', false, '2026-09-21T09:00:03Z', '回答'),
+      msg('c', null, 'l1', true, '2026-09-21T09:05:00Z', '另一個遊戲的同一關', 'g2'),
+      ...messages,
+    ], titleOf);
+    const open = sessions.filter(s => s.inProgress);
+    expect(open.map(s => [s.id, s.questionCount])).toEqual([['lesson:g2:l1', 1], ['lesson:g1:l1', 1]]);
   });
 
   it('summarizes question volume and the busiest lesson', () => {
