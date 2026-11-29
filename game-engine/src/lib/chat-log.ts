@@ -64,7 +64,7 @@ export class LessonChatLog {
 
     // Always: messages saved as sent in an earlier visit to the lesson (a reload, another day) count too
     const attached = await attach();
-    for (const entry of unsaved) await saveWithRecord(strip(entry));
+    for (const entry of unsaved) if (savable(entry)) await saveWithRecord(strip(entry));
     // Questions the record's count doesn't have yet: those saved now, and those saved as sent
     // if linking them failed
     const uncounted = unsaved.filter(entry => entry.is_user).length
@@ -75,11 +75,16 @@ export class LessonChatLog {
 
 async function saveUnsaved(entries: Entry[], save: (message: LoggedMessage) => Promise<boolean>) {
   for (const entry of entries) {
-    if (entry.saved) continue;
+    // An empty message can never be saved: don't let it hold up the ones after it
+    if (entry.saved || !savable(entry)) continue;
     // Keep the order: stop at the first failure and try again with the next message
     if (!(await save(strip(entry)))) return;
     entry.saved = true;
   }
+}
+
+function savable(entry: Entry) {
+  return entry.content.trim().length > 0;
 }
 
 function strip({ content, is_user, timestamp }: Entry): LoggedMessage {

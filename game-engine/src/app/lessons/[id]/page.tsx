@@ -1272,7 +1272,9 @@ export default function ExcelLearningPlatform({
         }
       } else {
         // 未完成課程：立即儲存（尚未連到學習紀錄），完成關卡時再連上
-        void chatLog.add({ content: newMessage.content, is_user: true, timestamp: new Date().toISOString() }, saveAsSent);
+        // A picture sent without text is saved as a note that one was sent (the image itself is not stored)
+        const content = newMessage.content || (currentImageUrl ? '（傳送了一張圖片）' : '');
+        void chatLog.add({ content, is_user: true, timestamp: new Date().toISOString() }, saveAsSent);
       }
       
       // 立即添加一個空的機器人消息來顯示打字動畫

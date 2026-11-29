@@ -96,6 +96,22 @@ describe('LessonChatLog', () => {
     expect(done.countQuestions).not.toHaveBeenCalled();
   });
 
+  it('skips an empty message instead of letting it hold up the rest, still counting it as a question', async () => {
+    const sent: string[] = [];
+    const save = async (m: LoggedMessage) => { if (!m.content) return false; sent.push(m.content); return true; };
+    const log = new LessonChatLog();
+    await log.add(message(''), save);
+    await log.add(message('之後的回答', false), save);
+    expect(sent).toEqual(['之後的回答']);
+
+    const offline = new LessonChatLog();
+    await offline.add(message(''), async () => false);
+    const done = steps(0);
+    await offline.complete(done);
+    expect(done.saveWithRecord).not.toHaveBeenCalled();
+    expect(done.countQuestions).toHaveBeenCalledWith(1);
+  });
+
   it('saves nothing as sent without a saver', async () => {
     const save = vi.fn(async () => true);
     const log = new LessonChatLog();
