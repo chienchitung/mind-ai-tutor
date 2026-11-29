@@ -39,27 +39,28 @@ const students = [
   { id: 'dan', name: '張家豪' },
 ];
 const renderCard = () => render(
-  <ClassRouteCard gameId="g1" gameTitle="資料探險隊" lessonIds={lessons} students={students} titleOf={titleOf} chinese />,
+  <ClassRouteCard gameId="g1" gameTitle="資料探險隊" lessonIds={lessons} introIds={['intro']} students={students} titleOf={titleOf} chinese />,
 );
 
 describe('ClassRouteCard', () => {
   it('shows how many students stand on each lesson, the busiest first to see, and names on demand', async () => {
     db.rows = [
-      { student_ref_id: 'amy', lesson_id: 'intro' },
-      { student_ref_id: 'ben', lesson_id: 'intro' },
+      { student_ref_id: 'amy', lesson_id: 'l1' },
+      { student_ref_id: 'ben', lesson_id: 'l1' },
       { student_ref_id: 'cat', lesson_id: 'l2' },
-      { student_ref_id: 'someone-else', lesson_id: 'intro' },
+      { student_ref_id: 'someone-else', lesson_id: 'l1' },
     ];
     renderCard();
-    await screen.findByText('共 4 人：2 人進行中、1 人全部完成、1 人尚未開始');
-    const busiest = screen.getByRole('button', { name: /2\. 條件判斷.*2 人・最多人/ });
+    await screen.findByText('共 4 人：3 人還在路上、1 人全部完成（其中 1 人還沒完成任何一關）');
+    // The intro is not on the route
+    expect(screen.queryByRole('button', { name: /序章/ })).toBeNull();
+    const busiest = screen.getByRole('button', { name: /2\. 終點.*2 人・最多人/ });
     expect(busiest.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(busiest);
     expect(busiest.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('list', { name: '2. 條件判斷的學生' }).textContent).toBe('王小明林佳穎');
-    // Nobody on the intro: nothing to open
-    expect((screen.getByRole('button', { name: /1\. 序章.*0 人/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: /尚未開始.*1 人/ }));
+    expect(screen.getByRole('list', { name: '2. 終點的學生' }).textContent).toBe('王小明林佳穎');
+    // Nothing completed yet: counted on the first lesson, and labelled so
+    fireEvent.click(screen.getByRole('button', { name: /1\. 條件判斷（含還沒開始）.*1 人/ }));
     expect(screen.getByText('張家豪')).toBeTruthy();
   });
 

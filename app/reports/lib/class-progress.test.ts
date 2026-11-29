@@ -32,24 +32,28 @@ describe('classRoute', () => {
     // Someone outside this class
     { student_ref_id: 'zed', lesson_id: 'l2' },
   ];
-  const route = classRoute(lessons, roster, records, titleOf);
 
-  it('puts each student on the lesson after the furthest one they completed', () => {
-    expect(route.stops.map(stop => stop.students.map(s => s.id))).toEqual([[], [], ['amy', 'cat', 'eve'], ['ben']]);
+  it('puts each student on the lesson after the furthest one they completed, leaving the intro off the route', () => {
+    const route = classRoute(lessons, roster, records, titleOf, ['intro']);
+    expect(route.stops.map(stop => stop.label)).toEqual(['第一關', '第二關', '終點']);
+    expect(route.stops.map(stop => stop.students.map(s => s.id))).toEqual([[], ['amy', 'cat', 'eve'], ['ben']]);
     expect(route.finished.map(s => s.id)).toEqual(['dan']);
-    expect(route.notStarted).toEqual([]);
-    expect(route.busiest).toBe(2);
+    expect(route.noneCompleted).toBe(0);
+    expect(route.busiest).toBe(1);
+    // Skipped lessons count as done once a later one is
+    expect(route.completedBy).toEqual([5, 2, 1]);
   });
 
-  it('counts the intro and skipped lessons as done once a later lesson is', () => {
-    expect(route.completedBy).toEqual([5, 5, 2, 1]);
+  it('counts students with nothing completed yet on the first stop', () => {
+    const route = classRoute(lessons, roster, [{ student_ref_id: 'amy', lesson_id: 'l1' }], titleOf, ['intro']);
+    expect(route.stops[0].students.map(s => s.id)).toEqual(['ben', 'cat', 'dan', 'eve']);
+    expect(route.noneCompleted).toBe(4);
+    expect(route.busiest).toBe(0);
+    expect(route.completedBy).toEqual([1, 0, 0]);
   });
 
-  it('lists students with no records as not started', () => {
-    const empty = classRoute(lessons, roster, [], titleOf);
-    expect(empty.notStarted).toHaveLength(5);
-    expect(empty.busiest).toBeNull();
-    expect(empty.completedBy).toEqual([0, 0, 0, 0]);
+  it('keeps every lesson when the game has no intro', () => {
+    expect(classRoute(lessons, roster, [], titleOf).stops).toHaveLength(4);
   });
 });
 
