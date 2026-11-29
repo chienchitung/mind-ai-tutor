@@ -8,7 +8,7 @@ vi.mock('@supabase/supabase-js', () => ({
 
 vi.mock('uuid', () => ({ v4: vi.fn(() => 'test-id') }));
 
-import { saveLearningRecord, saveGuestPlayStats, saveGuestChatMessage, verifyStudentLoginCode } from './supabase';
+import { saveLearningRecord, saveGuestPlayStats, saveGuestChatMessage, verifyStudentLoginCode, checkLessonAnswer, ANSWER_CHECK_UNAVAILABLE } from './supabase';
 
 describe('verifyStudentLoginCode', () => {
   beforeEach(() => {
@@ -283,5 +283,32 @@ describe('saveGuestChatMessage', () => {
 
     expect(insert).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('checkLessonAnswer', () => {
+  beforeEach(() => {
+    rpc.mockReset();
+  });
+
+  it('asks the server, which keeps the answer, and passes on its verdict and explanation', async () => {
+    rpc.mockResolvedValue({ data: { correct: true, explanation: '用 SUM 加總' }, error: null });
+    await expect(checkLessonAnswer('game-1', 'lesson-1', '=SUM(B2:B6)')).resolves.toEqual({ correct: true, explanation: '用 SUM 加總' });
+    expect(rpc).toHaveBeenCalledWith('check_lesson_answer', {
+      p_game_id: 'game-1', p_lesson_id: 'lesson-1', p_answer: '=SUM(B2:B6)', p_reveal: false,
+    });
+  });
+
+  it('asks for the explanation without a right answer when revealing, on the original route too', async () => {
+    rpc.mockResolvedValue({ data: { correct: false, explanation: null }, error: null });
+    await expect(checkLessonAnswer(undefined, 'lesson-1', 'x', true)).resolves.toEqual({ correct: false, explanation: null });
+    expect(rpc).toHaveBeenCalledWith('check_lesson_answer', expect.objectContaining({ p_game_id: null, p_reveal: true }));
+  });
+
+  it('tells a database without the function apart from a failed request', async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'not found' } });
+    await expect(checkLessonAnswer('game-1', 'lesson-1', 'x')).resolves.toBe(ANSWER_CHECK_UNAVAILABLE);
+    rpc.mockResolvedValue({ data: null, error: { code: '08006', message: 'offline' } });
+    await expect(checkLessonAnswer('game-1', 'lesson-1', 'x')).resolves.toBeNull();
   });
 });
