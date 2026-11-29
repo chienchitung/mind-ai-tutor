@@ -4,14 +4,14 @@ import { useState, useEffect } from "react"
 import { Check, KeyRound, Trophy, UserRound } from "lucide-react"
 import { QuestHome } from "@/components/QuestHome"
 import { lessons as legacyLessons } from '@/data/lessons'
-import { getProgress, resetProgress } from '@/lib/progress'
+import { fileProgressUnder, getProgress, mergeCompletedLessons, resetProgress } from '@/lib/progress'
 import { getPublicGameManifest } from '@/lib/game-manifest'
 import { gameStorageKey } from '@/lib/game-storage'
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useRouter } from "next/navigation"
-import { getLeaderboardStats, getPlayerRank, getLessonOrderMappings, verifyStudentLoginCode, type VerifiedStudent } from '@/lib/supabase'
+import { getCompletedLessonIds, getLeaderboardStats, getPlayerRank, getLessonOrderMappings, verifyStudentLoginCode, type VerifiedStudent } from '@/lib/supabase'
 import { Lesson } from '@/types/lesson'
 import type { GameDefinition } from '@/types/game'
 import { gameVisualTemplate } from '@/lib/mission'
@@ -91,6 +91,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
       try {
         setLoadError(null);
         let activeLessons: Lesson[] = [];
+        let manifestRewards: GameDefinition['settings']['rewards'];
 
         if (gameId) {
           if (assignmentId) {
@@ -103,6 +104,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
             throw new Error('這款遊戲尚未設定任何關卡');
           }
           setGameDefinition(manifest);
+          manifestRewards = manifest.settings.rewards;
           activeLessons = manifest.lessons;
           setMappedLessons(activeLessons);
         } else {
@@ -161,6 +163,15 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
           ...prev,
           ...savedProgress,
         }));
+        // A signed-in student's route also includes what they completed on other computers
+        if (gameId) {
+          const rewards = manifestRewards;
+          getCompletedLessonIds(gameId).then(completed => {
+            if (!completed?.length) return;
+            const merged = mergeCompletedLessons(completed, rewards?.starsPerLesson ?? 10, rewards?.xpPerLesson ?? 20, gameId, activeLessons[0]?.lesson_id);
+            setProgress(prev => ({ ...prev, ...merged }));
+          }).catch(error => console.error('Failed to restore progress:', error));
+        }
         setHasStudentId(!!savedStudentId);
         setIsGuest(!!savedStudentId && !localStorage.getItem(storageKey('student_ref_id')));
         setActiveStudentName(localStorage.getItem(storageKey('student_name')));
@@ -211,6 +222,9 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
   }, [showLeaderboardDialog, gameId, assignmentId]);
 
   const handleReset = () => {
+    // 重置進度 (before signing out: progress is kept under the signed-in student)
+    resetProgress(gameId, mappedLessons[0]?.lesson_id);
+
     // 清除所有追蹤資料
     localStorage.removeItem(storageKey('student_id'));
     localStorage.removeItem(storageKey('student_name'));
@@ -227,8 +241,6 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     // 清除所有完成記錄
     localStorage.removeItem(storageKey('completions'));
     
-    // 重置進度
-    resetProgress(gameId, mappedLessons[0]?.lesson_id);
     setProgress({
       completedLessons: [],
       stars: 0,
@@ -264,7 +276,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     }
   };
 
-  const startLearningSession = (
+  const startLearningSession = async (
     id: string,
     name: string,
     studentRefId: string | null,
@@ -284,6 +296,18 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
       localStorage.removeItem(storageKey(`lesson_${lesson.lesson_id}_start_time`)),
     );
 
+    // Another student on this browser: file the previous student's progress under their name
+    // and drop their finishing time, so the newcomer starts from their own record
+    const previousStudent = localStorage.getItem(storageKey('student_id'));
+    if (previousStudent !== id) {
+      fileProgressUnder(gameId, previousStudent);
+      localStorage.removeItem(storageKey('completion_time'));
+      localStorage.removeItem(storageKey('completion_time_seconds'));
+      localStorage.removeItem(storageKey('completions'));
+      setCompletionTime(null);
+      setPlayerRank(null);
+    }
+
     localStorage.setItem(storageKey('student_id'), id);
     localStorage.setItem(storageKey('student_name'), name);
     localStorage.setItem(storageKey('start_time'), startTime);
@@ -297,8 +321,24 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     setIsGuest(!studentRefId);
     setActiveStudentName(name);
 
-    // 直接導航到前導課程（0），若不存在則到第一關
-    const firstLesson = mappedLessons.find(lesson => lesson.role === 'intro') || mappedLessons[0];
+    // This student's own progress: what this browser has for them, plus what they completed
+    // elsewhere (signed-in students only)
+    const initialLessonId = mappedLessons[0]?.lesson_id;
+    let studentProgress = getProgress(gameId, initialLessonId);
+    if (studentRefId && gameId) {
+      const completed = await getCompletedLessonIds(gameId);
+      if (completed?.length) {
+        const rewards = gameDefinition?.settings.rewards;
+        studentProgress = mergeCompletedLessons(completed, rewards?.starsPerLesson ?? 10, rewards?.xpPerLesson ?? 20, gameId, initialLessonId);
+      }
+    }
+    setProgress(prev => ({ ...prev, ...studentProgress }));
+
+    // A new student starts at the intro (or the first lesson); a returning one where they left off
+    const resumeAt = studentProgress.completedLessons.length
+      ? mappedLessons.find(lesson => !studentProgress.completedLessons.includes(lesson.lesson_id)) ?? mappedLessons[mappedLessons.length - 1]
+      : undefined;
+    const firstLesson = resumeAt || mappedLessons.find(lesson => lesson.role === 'intro') || mappedLessons[0];
     if (firstLesson) {
       router.push(lessonHref(firstLesson.lesson_id, resolvedAssignmentId));
     } else {
@@ -312,7 +352,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     // Supabase (saveGuestPlayStats doesn't even accept a name field).
     const guestId = `guest_${crypto.randomUUID()}`;
     const nickname = guestNickname.trim().slice(0, 20);
-    startLearningSession(guestId, nickname || '訪客玩家', null);
+    void startLearningSession(guestId, nickname || '訪客玩家', null);
     setGuestNickname("");
   };
 
@@ -340,7 +380,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
 
   const confirmVerifiedStudent = () => {
     if (!verifiedStudent) return;
-    startLearningSession(
+    void startLearningSession(
       verifiedStudent.student_id,
       verifiedStudent.student_name,
       verifiedStudent.student_id,

@@ -21,6 +21,14 @@ describe('seen stop storage', () => {
     window.localStorage.setItem('game:g3:island_seen_stop', 'nope')
     expect(readSeenStop('g3')).toBeNull()
   })
+  it('is kept per student', () => {
+    window.localStorage.setItem('game:g1:student_id', 'amy')
+    rememberSeenStop('g1', 3)
+    window.localStorage.setItem('game:g1:student_id', 'ben')
+    expect(readSeenStop('g1')).toBeNull()
+    window.localStorage.setItem('game:g1:student_id', 'amy')
+    expect(readSeenStop('g1')).toBe(3)
+  })
 })
 
 describe('confetti', () => {

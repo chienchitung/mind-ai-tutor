@@ -3,17 +3,88 @@ import { gameStorageKey } from '@/lib/game-storage'
 
 const PROGRESS_KEY = 'excel_master_progress'
 
+/**
+ * Progress is kept per student, so students sharing a computer each have their own.
+ * Before anyone signs in (or for the legacy single-player game) it has no owner.
+ */
+function progressKey(gameId?: string, studentId = currentStudent(gameId)): string {
+  return gameStorageKey(gameId, studentId ? `${PROGRESS_KEY}:${studentId}` : PROGRESS_KEY)
+}
+
+function currentStudent(gameId?: string): string | null {
+  try { return localStorage.getItem(gameStorageKey(gameId, 'student_id')) } catch { return null }
+}
+
+function save(gameId: string | undefined, progress: UserProgress) {
+  localStorage.setItem(progressKey(gameId), JSON.stringify(progress))
+}
+
 export function getProgress(gameId?: string, initialLessonId?: string): UserProgress {
   if (typeof window === 'undefined') {
     return getInitialProgress(initialLessonId)
   }
 
-  const savedProgress = localStorage.getItem(gameStorageKey(gameId, PROGRESS_KEY))
+  const savedProgress = localStorage.getItem(progressKey(gameId))
+    // Saved before progress was kept per student: it belongs to whoever is signed in now
+    ?? adoptUnownedProgress(gameId)
   if (!savedProgress) {
     return getInitialProgress(initialLessonId)
   }
 
-  return JSON.parse(savedProgress)
+  try {
+    return JSON.parse(savedProgress)
+  } catch {
+    return getInitialProgress(initialLessonId)
+  }
+}
+
+/** Moves progress saved without an owner to the student signed in now. */
+function adoptUnownedProgress(gameId?: string): string | null {
+  const student = currentStudent(gameId)
+  if (!student) return null
+  const unowned = localStorage.getItem(progressKey(gameId, null))
+  if (unowned === null) return null
+  localStorage.setItem(progressKey(gameId, student), unowned)
+  localStorage.removeItem(progressKey(gameId, null))
+  return unowned
+}
+
+/**
+ * Called just before a different student signs in on this browser: progress still saved
+ * without an owner was the previous student's, so it is filed under their name first and
+ * the newcomer does not inherit it.
+ */
+export function fileProgressUnder(gameId: string | undefined, previousStudentId: string | null) {
+  if (typeof window === 'undefined' || !previousStudentId) return
+  const unowned = localStorage.getItem(progressKey(gameId, null))
+  if (unowned === null) return
+  if (localStorage.getItem(progressKey(gameId, previousStudentId)) === null) {
+    localStorage.setItem(progressKey(gameId, previousStudentId), unowned)
+  }
+  localStorage.removeItem(progressKey(gameId, null))
+}
+
+/**
+ * Adds lessons the student completed elsewhere (another computer, cleared browser data) to the
+ * progress on this one, with the same stars and experience a completion here would have given.
+ * Returns the progress, saved, or unchanged when nothing was missing.
+ */
+export function mergeCompletedLessons(
+  completedLessonIds: string[],
+  starsPerLesson: number,
+  xpPerLesson: number,
+  gameId?: string,
+  initialLessonId?: string,
+): UserProgress {
+  const progress = getProgress(gameId, initialLessonId)
+  const missing = Array.from(new Set(completedLessonIds)).filter(id => !progress.completedLessons.includes(id))
+  if (missing.length === 0) return progress
+  progress.completedLessons = [...progress.completedLessons, ...missing]
+  progress.stars += starsPerLesson * missing.length
+  progress.exp += xpPerLesson * missing.length
+  progress.level = Math.max(progress.level, Math.floor(progress.exp / 100) + 1)
+  save(gameId, progress)
+  return progress
 }
 
 export function getInitialProgress(initialLessonId?: string): UserProgress {
@@ -31,10 +102,7 @@ export function getInitialProgress(initialLessonId?: string): UserProgress {
 
 export function resetProgress(gameId?: string, initialLessonId?: string) {
   if (typeof window !== 'undefined') {
-    localStorage.setItem(
-      gameStorageKey(gameId, PROGRESS_KEY),
-      JSON.stringify(getInitialProgress(initialLessonId)),
-    )
+    save(gameId, getInitialProgress(initialLessonId))
   }
 }
 
@@ -51,7 +119,7 @@ export function updateLessonProgress(
   // rewards below remain idempotent per lesson.
   if (starsEarned < 0) {
     currentProgress.stars = Math.max(0, currentProgress.stars + starsEarned)
-    localStorage.setItem(gameStorageKey(gameId, PROGRESS_KEY), JSON.stringify(currentProgress))
+    save(gameId, currentProgress)
     return currentProgress
   }
   
@@ -68,6 +136,6 @@ export function updateLessonProgress(
     }
   }
 
-  localStorage.setItem(gameStorageKey(gameId, PROGRESS_KEY), JSON.stringify(currentProgress))
+  save(gameId, currentProgress)
   return currentProgress
 }

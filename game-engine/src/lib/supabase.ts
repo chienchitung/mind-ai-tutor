@@ -127,6 +127,30 @@ export function hasLinkedStudent(gameId?: string | null): boolean {
   return Boolean(getStoredStudentRefId(gameId));
 }
 
+/**
+ * Lessons a signed-in student has completed in this game (and class assignment), from their
+ * learning records. Null when there is nothing to ask (a guest, the legacy game) or the lookup
+ * failed - the caller then keeps the progress saved on this browser as it is.
+ */
+export async function getCompletedLessonIds(gameId?: string | null): Promise<string[] | null> {
+  const studentRefId = getStoredStudentRefId(gameId)
+  if (!gameId || !studentRefId) return null
+  const { data, error } = await supabase.rpc('get_student_completed_lessons', {
+    p_student_ref_id: studentRefId,
+    p_game_id: gameId,
+    p_game_assignment_id: getStoredGameAssignmentId(gameId),
+  })
+  if (error) {
+    console.error('Error loading completed lessons:', error.message || JSON.stringify(error))
+    return null
+  }
+  if (!Array.isArray(data)) return null
+  // A set-returning function of text comes back as plain strings (or rows, on older clients)
+  return data
+    .map(row => (typeof row === 'string' ? row : (row as { get_student_completed_lessons?: unknown })?.get_student_completed_lessons))
+    .filter((id): id is string => typeof id === 'string' && id.length > 0)
+}
+
 export interface LeaderboardStats {
   total_participants: number;
   fastest_time: string;

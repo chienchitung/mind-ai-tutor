@@ -3,7 +3,7 @@
 import { Component, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { ChevronRight, LockKeyhole, PartyPopper } from 'lucide-react'
+import { ChevronRight, CircleHelp, LockKeyhole, PartyPopper, X } from 'lucide-react'
 import type { GameVisualTemplate } from '../../types/game'
 import type { Lesson } from '../../types/lesson'
 import { canEnterLesson } from '../../lib/mission'
@@ -19,6 +19,29 @@ const IslandScene = dynamic(() => import('./IslandScene'), { ssr: false, loading
 
 function IslandLoading() {
   return <div className="island-loading" role="status">島嶼載入中…</div>
+}
+
+const HINT_KEY = 'quest-island-hint:dismissed'
+
+/**
+ * How to move around the island: shown until the student closes it, then one tap away behind a
+ * help button. The keyboard line only appears on devices with a mouse (a keyboard is likely).
+ */
+function IslandHint() {
+  const [open, setOpen] = useState(() => {
+    try { return window.localStorage.getItem(HINT_KEY) !== '1' } catch { return true }
+  })
+  const close = () => {
+    setOpen(false)
+    try { window.localStorage.setItem(HINT_KEY, '1') } catch { /* preference only */ }
+  }
+  if (!open) return <button type="button" className="island-hint-toggle" aria-label="島嶼操作說明" aria-expanded={false} onClick={() => setOpen(true)}><CircleHelp size={18} aria-hidden="true" /></button>
+  return <div className="island-hint" role="note" aria-label="島嶼操作說明">
+    <p><strong>點選關卡</strong>，角色會走過去；還沒開放的關卡，角色會搖搖頭。</p>
+    <p className="island-hint-keys"><strong>鍵盤</strong>：按 <kbd>Tab</kbd> 選到關卡，再用 <kbd>←</kbd> <kbd>→</kbd> 切換。</p>
+    <p className="island-hint-drag">拖曳可以轉動視角，滾輪或兩指可以縮放。</p>
+    <button type="button" className="island-hint-close" onClick={close}><X size={14} aria-hidden="true" />知道了</button>
+  </div>
 }
 
 /** Any failure inside the 3D view hands the student back to the route map. */
@@ -119,6 +142,7 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
             reduceMotion={env.reduceMotion} richEffects={env.richEffects} />
         </Suspense>
       </IslandBoundary>
+      <IslandHint />
       {/* Always present, so screen readers announce the unlock when it appears */}
       <div className="island-unlock-region" role="status">
         {cheered && celebrate !== null && <p className="island-unlock"><PartyPopper size={18} aria-hidden="true" />新關卡解鎖：{lessons[celebrate]?.title}</p>}
