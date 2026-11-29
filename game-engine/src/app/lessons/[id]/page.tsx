@@ -14,7 +14,7 @@ import Link from 'next/link'
 import { State, type ChatMessage } from '@/types/lesson'
 import { getProgress, updateLessonProgress, wholeGameTimeKnown } from '@/lib/progress'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, supabase, getGeniallyLink, getLessonMarkdownContent } from '@/lib/supabase'
+import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, getGeniallyLink, getLessonMarkdownContent, getPublicLesson, checkLessonAnswer, ANSWER_CHECK_UNAVAILABLE, type AnswerCheck } from '@/lib/supabase'
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm'
 import { MentorAvatar } from '@/components/MentorAvatar'
@@ -351,6 +351,21 @@ export default function ExcelLearningPlatform({
   const [gameLoadError, setGameLoadError] = useState<string | null>(null);
   const lessons = gameLessons;
   const storageKey = (key: string) => gameStorageKey(gameId, key);
+  // The explanation the server gave when a lesson was solved, kept for reviewing the lesson later
+  const readExplanation = (lessonId: string) => {
+    try {
+      return localStorage.getItem(storageKey(`lesson_${lessonId}_explanation`));
+    } catch {
+      return null;
+    }
+  };
+  const rememberExplanation = (lessonId: string, explanation: string | null) => {
+    try {
+      if (explanation) localStorage.setItem(storageKey(`lesson_${lessonId}_explanation`), explanation);
+    } catch {
+      // Private mode or full storage: the explanation just isn't shown when reviewing
+    }
+  };
   // No leading /games here - basePath already adds it to every next/link href
   // and router.push() call.
   const lessonHref = (lessonId: string) =>
@@ -418,8 +433,12 @@ export default function ExcelLearningPlatform({
     streak: 1
   });
   const [isExpanded, setIsExpanded] = useState(false);
-  const [exercisesData, setExercisesData] = useState<Array<{question: string, answer: string, explanation: string}>>([]);
+  // Exercises arrive with their question only: answers are checked on the server (checkLessonAnswer)
+  // (answer/explanation only arrive from a database without migration 20261129150000)
+  const [exercisesData, setExercisesData] = useState<Array<{question: string, answer?: string, explanation?: string}>>([]);
   const [currentExplanation, setCurrentExplanation] = useState<string | null>(null);
+  const [checkingAnswer, setCheckingAnswer] = useState(false);
+  const [answerCheckFailed, setAnswerCheckFailed] = useState(false);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
@@ -489,17 +508,9 @@ export default function ExcelLearningPlatform({
       let practiceExercises = configuredExercises;
 
       if (!gameId) {
-        const { data, error } = await supabase
-          .from('lessons')
-          .select('practice_exercises')
-          .eq('id', currentLessonId)
-          .single();
-
-        if (error) {
-          console.error('Error fetching exercises:', error.message || error);
-          return;
-        }
-        practiceExercises = data?.practice_exercises;
+        const lesson = await getPublicLesson(currentLessonId);
+        if (!lesson) return;
+        practiceExercises = lesson.practice_exercises;
       }
 
       if (practiceExercises) {
@@ -544,10 +555,8 @@ export default function ExcelLearningPlatform({
         streak: progress.streak || 1
       }));
 
-      // If lesson was already completed, get the explanation
-      if (isLessonCompleted && exercisesData.length > 0) {
-        setCurrentExplanation(exercisesData[0].explanation || '');
-      }
+      // A lesson already completed shows the explanation the server gave when it was solved
+      setCurrentExplanation(isLessonCompleted ? readExplanation(currentLessonId) : null);
 
       // 讀取完成時間和排行榜統計
       if (showRewardDialog) {
@@ -600,12 +609,6 @@ export default function ExcelLearningPlatform({
     
   }, [resolvedParams.id, showRewardDialog, fetchExercisesAndProgress, gameId, assignmentId]);
 
-  // Add an extra effect to update explanation when exercises data changes
-  useEffect(() => {
-    if (lessonState.hasSubmitted && exercisesData.length > 0) {
-      setCurrentExplanation(exercisesData[0].explanation || '');
-    }
-  }, [exercisesData, lessonState.hasSubmitted]);
 
   // 載入課程時獲取 Genially 連結 - 使用 useEffect 確保只在客戶端執行
   useEffect(() => {
@@ -767,13 +770,32 @@ export default function ExcelLearningPlatform({
     saveInitialMessage();
   }, [chatLog, lessonState.currentLesson, currentLesson?.title, currentLesson?.mission?.mentorMessage, mentor.name, mentor.greetingLead]);
 
-  const handleAnswerSubmit = async () => {
-    if (!exercisesData || exercisesData.length === 0) return;
-    
-    const userAnswer = lessonState.answer.trim().toLowerCase();
-    const correctAnswer = exercisesData[0].answer.trim().toLowerCase();
+  // Checks an answer on the server. Until the database has check_lesson_answer, the exercises
+  // still carry their answers and the answer is compared here, as before.
+  const checkAnswer = async (lessonId: string, answer: string, reveal = false): Promise<AnswerCheck | null> => {
+    const check = await checkLessonAnswer(gameId, lessonId, answer, reveal);
+    if (check !== ANSWER_CHECK_UNAVAILABLE) return check;
+    const exercise = exercisesData[0];
+    if (typeof exercise?.answer !== 'string') return null;
+    const correct = answer.trim().toLowerCase() === exercise.answer.trim().toLowerCase();
+    return { correct, explanation: correct || (reveal && !isFinalLesson(lessonId)) ? exercise.explanation ?? null : null };
+  };
 
-    const isCorrect = userAnswer === correctAnswer;
+  const handleAnswerSubmit = async () => {
+    if (!exercisesData || exercisesData.length === 0 || checkingAnswer) return;
+
+    const lessonId = lessonState.currentLesson;
+    const final = isFinalLesson(lessonId);
+    // The answer is compared on the server, where it stays (check_lesson_answer)
+    setCheckingAnswer(true);
+    const check = await checkAnswer(lessonId, lessonState.answer);
+    setCheckingAnswer(false);
+    if (!check) {
+      setAnswerCheckFailed(true);
+      return;
+    }
+    setAnswerCheckFailed(false);
+    const isCorrect = check.correct;
 
     // 增加答案提交次數，僅在當前會話中計算
     const newAttemptCount = answerAttempts + 1;
@@ -786,19 +808,24 @@ export default function ExcelLearningPlatform({
     // toward "請 AI 提醒方向" instead of handing over the solution. A
     // student can also reveal it early via revealExplanation() (the "顯示
     // 解答" button, shown once they've missed at least once).
-    if (!isFinalLesson(lessonState.currentLesson) && (isCorrect || newAttemptCount >= REVEAL_EXPLANATION_AFTER_ATTEMPTS)) {
-      setCurrentExplanation(exercisesData[0].explanation || '');
+    if (!final) {
+      if (isCorrect) {
+        rememberExplanation(lessonId, check.explanation);
+        setCurrentExplanation(check.explanation || '');
+      } else if (newAttemptCount >= REVEAL_EXPLANATION_AFTER_ATTEMPTS) {
+        void revealExplanation();
+      }
     }
 
-    // Update lesson state
-    setLessonState({
-      ...lessonState,
+    // Update lesson state (the answer as checked: the input is locked while checking)
+    setLessonState(prev => prev.currentLesson === lessonId ? {
+      ...prev,
       hasSubmitted: true,
       isCorrect,
-    });
+    } : prev);
     
     // Record completion time and update progress (only if correct)
-    if (userAnswer === correctAnswer) {
+    if (isCorrect) {
       const now = new Date();
       // 修改時區處理方式，確保儲存為 UTC 時間，讓 Supabase 能正確處理
       const utc8Time = new Date(now.toISOString());
@@ -1265,10 +1292,10 @@ export default function ExcelLearningPlatform({
         const currentExercise = exercisesData[0];
         lessonContext += `\n\n當前練習題：${currentExercise.question}`;
         
-        // 如果學生已提交答案，也提供正確答案和解釋
-        if (lessonState.hasSubmitted) {
-          lessonContext += `\n正確答案：${currentExercise.answer}`;
-          lessonContext += `\n解釋：${currentExercise.explanation}`;
+        // 學生答對後，提供他的正確答案和解釋（答案只在伺服器上，答對前助教也不知道）
+        if (lessonState.hasSubmitted && lessonState.isCorrect) {
+          if (lessonState.answer.trim()) lessonContext += `\n正確答案：${lessonState.answer.trim()}`;
+          if (currentExplanation) lessonContext += `\n解釋：${currentExplanation}`;
         }
       }
 
@@ -1450,8 +1477,16 @@ export default function ExcelLearningPlatform({
     }
   };
 
-  const revealExplanation = () => {
-    if (exercisesData.length > 0) setCurrentExplanation(exercisesData[0].explanation || '');
+  // The "直接看解答" button, and a few misses: ask the server for the explanation
+  const revealExplanation = async () => {
+    if (exercisesData.length === 0) return;
+    const lessonId = lessonState.currentLesson;
+    const check = await checkAnswer(lessonId, lessonState.answer, true);
+    if (!check) {
+      setAnswerCheckFailed(true);
+      return;
+    }
+    if (check.explanation) setCurrentExplanation(check.explanation);
   };
 
   const renderAnswer = (final = false) => exercisesData.length > 0 ? (
@@ -1459,7 +1494,8 @@ export default function ExcelLearningPlatform({
       stage={stage} final={final} explanation={!final && currentExplanation ? formatExplanation(currentExplanation) : null}
       completionMessage={currentLesson?.mission?.completionMessage}
       onChange={handleAnswerChange} onSubmit={handleAnswerSubmit} onContinue={handleContinue}
-      onRevealAnswer={final ? undefined : revealExplanation}
+      onRevealAnswer={final ? undefined : () => void revealExplanation()}
+      checking={checkingAnswer} checkFailed={answerCheckFailed}
       onHint={() => { setLessonState(previous => ({ ...previous, showChat: true })); handleInsertPreset(mentorPrompts[1].prompt); }} />
   ) : null;
 

@@ -23,9 +23,13 @@ interface AnswerProps {
   onContinue: () => void
   onHint: () => void
   onRevealAnswer?: () => void
+  /** The answer is being checked on the server */
+  checking?: boolean
+  /** The last check could not reach the server */
+  checkFailed?: boolean
 }
 
-export function LessonAnswer({ answer, submitted, correct, stage, final = false, explanation, completionMessage, onChange, onSubmit, onContinue, onHint, onRevealAnswer }: AnswerProps) {
+export function LessonAnswer({ answer, submitted, correct, stage, final = false, explanation, completionMessage, onChange, onSubmit, onContinue, onHint, onRevealAnswer, checking = false, checkFailed = false }: AnswerProps) {
   const ready = submitted && correct
   const inputId = final ? 'final-lesson-answer' : 'lesson-answer'
   const feedbackId = final ? 'final-answer-feedback' : 'answer-feedback'
@@ -35,7 +39,7 @@ export function LessonAnswer({ answer, submitted, correct, stage, final = false,
   const canRevealAnswer = submitted && !correct && !explanation && onRevealAnswer
   return <section className="lesson-answer" aria-label="你的解法">
     <div className="lesson-answer-heading"><label htmlFor={inputId}>{ready ? '你的作答' : '你的解法'}</label><span>{stage === 'review' ? '已完成 · 複習中' : '想好後，再檢查答案'}</span></div>
-    <input id={inputId} className="lesson-answer-input" value={answer} onChange={onChange} disabled={ready} placeholder={stage === 'review' && !answer ? '這一關已完成，未保留前次輸入' : final ? '輸入最終答案…' : '輸入你的答案…'} aria-describedby={submitted ? feedbackId : undefined} autoComplete="off" />
+    <input id={inputId} className="lesson-answer-input" value={answer} onChange={onChange} disabled={ready || checking} placeholder={stage === 'review' && !answer ? '這一關已完成，未保留前次輸入' : final ? '輸入最終答案…' : '輸入你的答案…'} aria-describedby={submitted ? feedbackId : undefined} autoComplete="off" />
     {submitted && <div id={feedbackId} className={`lesson-feedback ${correct ? 'is-correct' : 'is-retry'}`} role="status">
       {correct ? <CheckCircle2 size={20} /> : <RotateCcw size={20} />}
       <div><strong>{stage === 'review' ? '這一關已完成，現在可以回顧解法。' : correct ? '答案正確！' : '再試一次，答案還不符合題目條件。'}</strong>
@@ -44,7 +48,8 @@ export function LessonAnswer({ answer, submitted, correct, stage, final = false,
       </div>
     </div>}
     {submitted && explanation && <section className="lesson-explanation" aria-label="答案解析"><h3>答案解析</h3><LessonMarkdown>{explanation}</LessonMarkdown></section>}
-    <div className="lesson-answer-actions"><button type="button" onClick={onHint} className="lesson-hint-button"><Lightbulb size={16} />請 AI 提醒方向</button><button type="button" className="quest-button" disabled={!ready && !answer.trim()} onClick={ready ? onContinue : onSubmit}>{ready ? final ? '查看旅程成果' : '前往下一關' : '檢查答案'}<ArrowRight size={16} /></button></div>
+    {checkFailed && <p className="lesson-feedback is-retry" role="alert">連線不穩，答案還沒檢查。請再按一次「檢查答案」。</p>}
+    <div className="lesson-answer-actions"><button type="button" onClick={onHint} className="lesson-hint-button"><Lightbulb size={16} />請 AI 提醒方向</button><button type="button" className="quest-button" disabled={checking || (!ready && !answer.trim())} onClick={ready ? onContinue : onSubmit}>{ready ? final ? '查看旅程成果' : '前往下一關' : checking ? '檢查中…' : '檢查答案'}<ArrowRight size={16} /></button></div>
   </section>
 }
 

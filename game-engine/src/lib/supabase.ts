@@ -607,27 +607,79 @@ export async function getLearningRecordId(studentId: string, lessonId: string, g
   }
 }
 
+export interface PublicLesson {
+  id: string
+  /** Exercises with their question only: answers are checked on the server (checkLessonAnswer) */
+  practice_exercises: unknown
+  genially_link: string | null
+  markdown_content: string | null
+}
+
+/**
+ * One lesson's student-facing content, for the original Excel route (no game in the URL). Only
+ * lessons that are part of an active game; never the answers.
+ */
+export async function getPublicLesson(lessonId: string): Promise<PublicLesson | null> {
+  const { data, error } = await supabase.rpc('get_public_lesson', { p_lesson_id: lessonId })
+  // PGRST202: before migration 20261129150000 the function doesn't exist, but the table is readable
+  if (error?.code === 'PGRST202') {
+    const { data: row } = await supabase
+      .from('lessons')
+      .select('id, practice_exercises, genially_link, markdown_content')
+      .eq('id', lessonId)
+      .maybeSingle()
+    return (row as PublicLesson | null) ?? null
+  }
+  if (error) {
+    console.error('Error fetching lesson:', error.message || JSON.stringify(error))
+    return null
+  }
+  return (data as PublicLesson | null) ?? null
+}
+
+export interface AnswerCheck {
+  correct: boolean
+  /** The worked answer: given when the answer is right, or when asked for (never on the final challenge) */
+  explanation: string | null
+}
+
+/** The database doesn't have check_lesson_answer yet (before migration 20261129150000 is applied). */
+export const ANSWER_CHECK_UNAVAILABLE = 'unavailable' as const
+
+/**
+ * Checks a student's answer to a lesson's exercise on the server, where the answer stays.
+ * With `reveal`, asks for the explanation without a right answer (the "直接看解答" button).
+ * Returns null when the server could not be reached, and ANSWER_CHECK_UNAVAILABLE before the
+ * database has the function.
+ */
+export async function checkLessonAnswer(
+  gameId: string | null | undefined,
+  lessonId: string,
+  answer: string,
+  reveal = false,
+): Promise<AnswerCheck | typeof ANSWER_CHECK_UNAVAILABLE | null> {
+  const { data, error } = await supabase.rpc('check_lesson_answer', {
+    p_game_id: gameId ?? null,
+    p_lesson_id: lessonId,
+    p_answer: answer,
+    p_reveal: reveal,
+  })
+  // PGRST202: no such function
+  if (error?.code === 'PGRST202') return ANSWER_CHECK_UNAVAILABLE
+  if (error || !data) {
+    console.error('Error checking answer:', error?.message || 'no result')
+    return null
+  }
+  const result = data as { correct?: unknown; explanation?: unknown }
+  return {
+    correct: result.correct === true,
+    explanation: typeof result.explanation === 'string' ? result.explanation : null,
+  }
+}
+
 // Function to get Genially link for a specific lesson
 export async function getGeniallyLink(lessonId: string): Promise<string | null> {
-  try {
-    // 直接從 lessons 資料表中獲取指定 lesson ID 的 genially_link
-    const { data, error } = await supabase
-      .from('lessons')
-      .select('genially_link')
-      .eq('id', lessonId)
-      .single();
-    
-    if (error) {
-      console.error('Error fetching Genially link:', error.message || JSON.stringify(error));
-      return null;
-    }
-    
-    // 返回找到的連結或 null
-    return data?.genially_link || null;
-  } catch (error) {
-    console.error('Error getting Genially link:', error instanceof Error ? error.message : JSON.stringify(error));
-    return null;
-  }
+  return (await getPublicLesson(lessonId))?.genially_link || null
 }
 
 // Function to get all Genially links for all lessons
@@ -653,21 +705,5 @@ export async function getAllGeniallyLinks(): Promise<Map<string, string>> {
 
 // Function to get Markdown content for a specific lesson
 export async function getLessonMarkdownContent(lessonId: string): Promise<string | null> {
-  try {
-    const { data, error } = await supabase
-      .from('lessons')
-      .select('markdown_content')
-      .eq('id', lessonId)
-      .single();
-    
-    if (error) {
-      console.error('Error fetching lesson markdown content:', error.message || JSON.stringify(error));
-      return null;
-    }
-    
-    return data?.markdown_content || null;
-  } catch (error) {
-    console.error('Error getting lesson markdown content:', error instanceof Error ? error.message : JSON.stringify(error));
-    return null;
-  }
+  return (await getPublicLesson(lessonId))?.markdown_content || null
 }
