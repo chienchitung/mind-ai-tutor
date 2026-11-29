@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activityOverTime, bucketLabel, completionByLesson, formatDuration, questionsByLesson, timeByLesson,
+  activityOverTime, bucketLabel, formatDuration, questionsByLesson, timeByLesson,
 } from './chart-data';
 
 const titleOf = (id: string) => ({ a: '第一課', b: '第二課' }[id] ?? id);
@@ -22,19 +22,6 @@ describe('timeByLesson', () => {
     expect(timeByLesson([
       { lesson_id: 'a', started_at: '2025-09-20T10:00:00', completed_at: '2025-09-20T10:05:00' },
     ], titleOf)[0].seconds).toBe(300);
-  });
-});
-
-describe('completionByLesson', () => {
-  it('counts completed sessions per lesson, unfinished lessons first', () => {
-    expect(completionByLesson([
-      { lesson_id: 'a', completed_at: '2025-09-20T10:05:00' },
-      { lesson_id: 'b', completed_at: '2025-09-20T10:05:00' },
-      { lesson_id: 'b', completed_at: null },
-    ], titleOf)).toEqual([
-      { key: 'b', label: '第二課', completed: 1, total: 2 },
-      { key: 'a', label: '第一課', completed: 1, total: 1 },
-    ]);
   });
 });
 

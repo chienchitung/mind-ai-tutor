@@ -13,6 +13,8 @@ import { GameSelector, ALL_GAMES, UNCLASSIFIED_GAME } from './components/GameSel
 import { ClassroomSelector, ALL_CLASSROOMS, UNGROUPED_STUDENTS } from './components/ClassroomSelector';
 import { TimeSpentChart } from './components/TimeSpentChart';
 import { CompletionRateChart } from './components/CompletionRateChart';
+import { ClassRouteCard } from './components/ClassRouteCard';
+import { studentCompletion } from './lib/class-progress';
 import { LearningTimeline } from './components/LearningTimeline';
 import { ExportButton } from './components/ExportButton';
 import { DateRangeSelector, dateRangeLabel } from './components/DateRangeSelector';
@@ -83,7 +85,7 @@ export default function ReportsPage() {
   const [students, setStudents] = useState<ReportStudent[]>([]);
   const [classrooms, setClassrooms] = useState<{ id: string; name: string; studyArm?: string | null; status?: 'active' | 'archived' }[]>([]);
   const [classMemberships, setClassMemberships] = useState<{ classroomId: string; studentId: string }[]>([]);
-  const [games, setGames] = useState<{ id: string; title: string }[]>([]);
+  const [games, setGames] = useState<{ id: string; title: string; lesson_ids?: string[] | null }[]>([]);
   const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [recordsError, setRecordsError] = useState(false);
@@ -110,7 +112,7 @@ export default function ReportsPage() {
 
         const { data, error } = await supabaseClient
           .from('digital_games')
-          .select('id, title');
+          .select('id, title, lesson_ids');
 
         if (error) {
           console.error('Error fetching digital games:', error);
@@ -468,6 +470,25 @@ export default function ReportsPage() {
     [filteredRecords, filteredQuestionCounts]
   );
 
+  // How far the student got in each game: lessons done out of the game's lessons. Records exist
+  // only for completed lessons, so a rate over records would always read 100%. Progress is a
+  // state, not an activity, so it ignores the date range (but follows the game filter).
+  const gameCompletion = useMemo(() => {
+    const all = studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), games, titleOf);
+    return selectedGame === ALL_GAMES ? all : all.filter(game => game.gameId === selectedGame);
+  }, [learningRecords, games, titleOf, selectedGame]);
+  const completionTotals = useMemo(() => {
+    const total = gameCompletion.reduce((sum, game) => sum + game.total, 0);
+    const completed = gameCompletion.reduce((sum, game) => sum + game.completed, 0);
+    return { total, completed, rate: total ? (completed / total) * 100 : null };
+  }, [gameCompletion]);
+
+  // The class view needs one specific game and its lesson order
+  const routeGame = selectedGame !== ALL_GAMES && selectedGame !== UNCLASSIFIED_GAME
+    ? games.find(game => game.id === selectedGame && (game.lesson_ids?.length ?? 0) > 0)
+    : undefined;
+  const routeLessonIds = useMemo(() => (routeGame?.lesson_ids ?? []).map(String), [routeGame]);
+
   // Per-game comparison for the selected student, independent of the game
   // filter above - this is what answers "how does this student's behavior
   // differ across the games they've played".
@@ -490,14 +511,22 @@ export default function ReportsPage() {
       if (getCompletionField(record)) group.completed += 1;
     });
 
-    return Array.from(groups.entries()).map(([key, group]) => ({
-      key,
-      title: group.gameId ? (gameTitleById.get(group.gameId) ?? t('unknown_game')) : t('unclassified_game'),
-      count: group.count,
-      totalTime: group.totalTime,
-      completionRate: group.count > 0 ? (group.completed / group.count) * 100 : 0,
-    })).sort((a, b) => b.count - a.count);
-  }, [dateScopedRecords, gameTitleById, t]);
+    const progressByGame = new Map(
+      studentCompletion(learningRecords.map(record => ({ ...record, lesson_id: String(record.lesson_id) })), games, titleOf)
+        .map(game => [game.gameId, game]),
+    );
+    return Array.from(groups.entries()).map(([key, group]) => {
+      const progress = group.gameId ? progressByGame.get(group.gameId) : undefined;
+      return {
+        key,
+        title: group.gameId ? (gameTitleById.get(group.gameId) ?? t('unknown_game')) : t('unclassified_game'),
+        count: group.count,
+        totalTime: group.totalTime,
+        // Lessons done out of the game's lessons; unknown for records with no game
+        completionRate: progress ? (progress.completed / progress.total) * 100 : null,
+      };
+    }).sort((a, b) => b.count - a.count);
+  }, [dateScopedRecords, learningRecords, games, gameTitleById, titleOf, t]);
 
   // Recent Learning Activities table, newest first - the underlying view
   // has no guaranteed order, so this sorts explicitly rather than assuming
@@ -608,7 +637,7 @@ export default function ReportsPage() {
     {
       accessorKey: 'completionRate',
       header: t('completion_rate'),
-      cell: ({ row }) => `${row.original.completionRate.toFixed(1)}%`,
+      cell: ({ row }) => (row.original.completionRate === null ? '—' : `${row.original.completionRate.toFixed(1)}%`),
     },
   ];
 
@@ -731,6 +760,23 @@ export default function ReportsPage() {
         </div>
       </div>
 
+      {routeGame ? (
+        <ClassRouteCard
+          gameId={routeGame.id}
+          gameTitle={routeGame.title}
+          lessonIds={routeLessonIds}
+          students={scopedStudents}
+          titleOf={titleOf}
+          chinese={language === 'zh-TW'}
+        />
+      ) : selectedGame === ALL_GAMES && (
+        <p className="text-sm text-muted-foreground print:hidden">
+          {language === 'zh-TW'
+            ? '選擇一個遊戲，就能看到全班目前停在哪一關。'
+            : 'Choose a game to see where the whole class is on its route.'}
+        </p>
+      )}
+
       {!loading && !recordsError && dateScopedRecords.length > 0 && gameBreakdown.length > 1 && (
         <Card className="shadow-none">
           <CardHeader>
@@ -814,10 +860,14 @@ export default function ReportsPage() {
                 </div>
                 <div className="mt-3">
                   <h3 className="text-2xl font-bold">
-                    {learningStats?.completionRate.toFixed(1)}%
+                    {completionTotals.rate === null ? '—' : `${completionTotals.rate.toFixed(1)}%`}
                   </h3>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {t('of_lessons', { total: learningStats?.totalRecords || 0 })}
+                    {completionTotals.total
+                      ? (language === 'zh-TW'
+                          ? `${completionTotals.total} 關中完成 ${completionTotals.completed} 關`
+                          : `${completionTotals.completed} of ${completionTotals.total} lessons`)
+                      : (language === 'zh-TW' ? '選擇的遊戲沒有關卡清單' : 'No lesson list for these games')}
                   </p>
                 </div>
               </CardContent>
@@ -911,7 +961,7 @@ export default function ReportsPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <CompletionRateChart records={filteredRecords} titleOf={titleOf} />
+                  <CompletionRateChart games={gameCompletion} />
                 </CardContent>
               </Card>
             </TabsContent>

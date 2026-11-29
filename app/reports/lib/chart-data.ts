@@ -24,10 +24,6 @@ export function recordSeconds(record: ChartRecord): number {
   return Number.isNaN(end) ? 0 : Math.max(0, (end - start) / 1000);
 }
 
-export function isCompleted(record: ChartRecord) {
-  return Boolean(record.completed_at_taipei || record.completed_at || record.end_time);
-}
-
 export function formatDuration(seconds: number, chinese: boolean) {
   const total = Math.round(seconds);
   if (total < 60) return chinese ? `${total} 秒` : `${total}s`;
@@ -63,27 +59,6 @@ export function timeByLesson(records: ChartRecord[], titleOf: TitleOf): LessonTi
   return Array.from(groups.values())
     .map(group => ({ ...group, value: Math.round((group.seconds / 60) * 10) / 10 }))
     .sort((a, b) => b.seconds - a.seconds);
-}
-
-export interface LessonCompletion {
-  key: string;
-  label: string;
-  completed: number;
-  total: number;
-}
-
-export function completionByLesson(records: ChartRecord[], titleOf: TitleOf): LessonCompletion[] {
-  const groups = new Map<string, LessonCompletion>();
-  for (const record of records) {
-    const key = String(record.lesson_id);
-    const group = groups.get(key) ?? { key, label: titleOf(key), completed: 0, total: 0 };
-    group.total += 1;
-    if (isCompleted(record)) group.completed += 1;
-    groups.set(key, group);
-  }
-  // Lessons with unfinished sessions first - those are the ones to look at.
-  return Array.from(groups.values()).sort((a, b) =>
-    (a.completed / a.total) - (b.completed / b.total) || b.total - a.total);
 }
 
 export interface QuestionCountRow {
