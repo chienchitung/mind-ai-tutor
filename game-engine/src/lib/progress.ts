@@ -64,6 +64,23 @@ export function fileProgressUnder(gameId: string | undefined, previousStudentId:
   localStorage.removeItem(progressKey(gameId, null))
 }
 
+/**
+ * Lessons restored from another computer were timed there, so this browser's game clock does
+ * not cover the whole game: such a run must not post a whole-game leaderboard time.
+ * Marked per student, alongside their progress.
+ */
+const TIMING_KEY = 'timing_partial'
+function timingKey(gameId?: string) {
+  const student = currentStudent(gameId)
+  return gameStorageKey(gameId, student ? `${TIMING_KEY}:${student}` : TIMING_KEY)
+}
+export function wholeGameTimeKnown(gameId?: string): boolean {
+  try { return localStorage.getItem(timingKey(gameId)) !== '1' } catch { return true }
+}
+export function forgetPartialTiming(gameId?: string) {
+  try { localStorage.removeItem(timingKey(gameId)) } catch { /* nothing to forget */ }
+}
+
 /** Whose progress is being kept right now: the student and class assignment it is saved under. */
 export function progressOwner(gameId?: string): string {
   return progressKey(gameId)
@@ -107,6 +124,7 @@ export function mergeCompletedLessons(
   progress.exp += xpPerLesson * missing.length
   progress.level = Math.max(progress.level, Math.floor(progress.exp / 100) + 1)
   save(gameId, progress)
+  if (missing.length) localStorage.setItem(timingKey(gameId), '1')
   return progress
 }
 
@@ -125,6 +143,7 @@ export function getInitialProgress(initialLessonId?: string): UserProgress {
 
 export function resetProgress(gameId?: string, initialLessonId?: string) {
   if (typeof window !== 'undefined') {
+    forgetPartialTiming(gameId)
     save(gameId, getInitialProgress(initialLessonId))
   }
 }

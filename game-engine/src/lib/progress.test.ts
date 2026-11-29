@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fileProgressUnder, getProgress, mergeCompletedLessons, progressOwner, resetProgress, updateLessonProgress } from './progress'
+import { fileProgressUnder, getProgress, mergeCompletedLessons, progressOwner, resetProgress, updateLessonProgress, wholeGameTimeKnown } from './progress'
 
 const GAME = 'g1'
 const signIn = (id: string | null) => {
@@ -88,5 +88,18 @@ describe('mergeCompletedLessons', () => {
     expect(merged.completedLessons).toEqual(['intro', 'l1'])
     expect(merged).toMatchObject({ stars: 10, exp: 20 })
     expect(mergeCompletedLessons([], { ...rewards(), impliedLessonIds: ['intro'] }, GAME)?.completedLessons).toEqual(['intro', 'l1'])
+  })
+
+  it('marks the whole-game time unknown once lessons come from elsewhere, until reset', () => {
+    expect(wholeGameTimeKnown(GAME)).toBe(true)
+    mergeCompletedLessons([], { ...rewards(), impliedLessonIds: ['intro'] }, GAME)
+    expect(wholeGameTimeKnown(GAME)).toBe(true)
+    mergeCompletedLessons(['l1'], rewards(), GAME)
+    expect(wholeGameTimeKnown(GAME)).toBe(false)
+    signIn('ben')
+    expect(wholeGameTimeKnown(GAME)).toBe(true)
+    signIn('amy')
+    resetProgress(GAME)
+    expect(wholeGameTimeKnown(GAME)).toBe(true)
   })
 })
