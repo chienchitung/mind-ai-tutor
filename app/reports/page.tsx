@@ -14,7 +14,7 @@ import { ClassroomSelector, ALL_CLASSROOMS, UNGROUPED_STUDENTS } from './compone
 import { TimeSpentChart } from './components/TimeSpentChart';
 import { CompletionRateChart } from './components/CompletionRateChart';
 import { ClassRouteCard } from './components/ClassRouteCard';
-import { studentCompletion } from './lib/class-progress';
+import { introLessonIds, studentCompletion } from './lib/class-progress';
 import { LearningTimeline } from './components/LearningTimeline';
 import { ExportButton } from './components/ExportButton';
 import { DateRangeSelector, dateRangeLabel } from './components/DateRangeSelector';
@@ -66,6 +66,7 @@ interface LearningStats {
 interface Lesson {
   id: string;
   title: string;
+  metadata?: { game_role?: string } | null;
 }
 
 // Add new interface for question counts
@@ -85,7 +86,7 @@ export default function ReportsPage() {
   const [students, setStudents] = useState<ReportStudent[]>([]);
   const [classrooms, setClassrooms] = useState<{ id: string; name: string; studyArm?: string | null; status?: 'active' | 'archived' }[]>([]);
   const [classMemberships, setClassMemberships] = useState<{ classroomId: string; studentId: string }[]>([]);
-  const [games, setGames] = useState<{ id: string; title: string; lesson_ids?: string[] | null }[]>([]);
+  const [games, setGames] = useState<{ id: string; title: string; lesson_ids?: string[] | null; settings?: { lessonOverrides?: Record<string, { role?: string }> } | null }[]>([]);
   const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [recordsError, setRecordsError] = useState(false);
@@ -112,14 +113,14 @@ export default function ReportsPage() {
 
         const { data, error } = await supabaseClient
           .from('digital_games')
-          .select('id, title, lesson_ids');
+          .select('id, title, lesson_ids, settings');
 
         if (error) {
           console.error('Error fetching digital games:', error);
           return;
         }
 
-        setGames(data || []);
+        setGames((data || []) as typeof games);
       } catch (error) {
         console.error('Error in fetchGames:', error);
       }
@@ -232,14 +233,14 @@ export default function ReportsPage() {
 
         const { data, error } = await supabaseClient
           .from('lessons')
-          .select('id, title');
+          .select('id, title, metadata');
 
         if (error) {
           console.error('Error fetching lessons:', error);
           return;
         }
 
-        setLessons(data || []);
+        setLessons((data || []) as Lesson[]);
       } catch (error) {
         console.error('Error in fetchLessons:', error);
       }
@@ -488,6 +489,11 @@ export default function ReportsPage() {
     ? games.find(game => game.id === selectedGame && (game.lesson_ids?.length ?? 0) > 0)
     : undefined;
   const routeLessonIds = useMemo(() => (routeGame?.lesson_ids ?? []).map(String), [routeGame]);
+  // The intro, as the game decides it: the game's own setting, else the lesson's
+  const routeIntroIds = useMemo(() => introLessonIds(routeLessonIds, id =>
+    routeGame?.settings?.lessonOverrides?.[id]?.role
+      ?? lessons.find(lesson => String(lesson.id) === id)?.metadata?.game_role,
+  ), [routeLessonIds, routeGame, lessons]);
 
   // Per-game comparison for the selected student, independent of the game
   // filter above - this is what answers "how does this student's behavior
@@ -765,6 +771,7 @@ export default function ReportsPage() {
           gameId={routeGame.id}
           gameTitle={routeGame.title}
           lessonIds={routeLessonIds}
+          introIds={routeIntroIds}
           students={scopedStudents}
           titleOf={titleOf}
           chinese={language === 'zh-TW'}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classRoute, furthestCompleted, studentCompletion } from './class-progress';
+import { classRoute, furthestCompleted, introLessonIds, studentCompletion } from './class-progress';
 
 const lessons = ['intro', 'l1', 'l2', 'l3'];
 const titleOf = (id: string) => ({ intro: '序章', l1: '第一關', l2: '第二關', l3: '終點' }[id] ?? id);
@@ -32,24 +32,28 @@ describe('classRoute', () => {
     // Someone outside this class
     { student_ref_id: 'zed', lesson_id: 'l2' },
   ];
-  const route = classRoute(lessons, roster, records, titleOf);
 
-  it('puts each student on the lesson after the furthest one they completed', () => {
-    expect(route.stops.map(stop => stop.students.map(s => s.id))).toEqual([[], [], ['amy', 'cat', 'eve'], ['ben']]);
+  it('puts each student on the lesson after the furthest one they completed, leaving the intro off the route', () => {
+    const route = classRoute(lessons, roster, records, titleOf, ['intro']);
+    expect(route.stops.map(stop => stop.label)).toEqual(['第一關', '第二關', '終點']);
+    expect(route.stops.map(stop => stop.students.map(s => s.id))).toEqual([[], ['amy', 'cat', 'eve'], ['ben']]);
     expect(route.finished.map(s => s.id)).toEqual(['dan']);
-    expect(route.notStarted).toEqual([]);
-    expect(route.busiest).toBe(2);
+    expect(route.noneCompleted).toBe(0);
+    expect(route.busiest).toBe(1);
+    // Skipped lessons count as done once a later one is
+    expect(route.completedBy).toEqual([5, 2, 1]);
   });
 
-  it('counts the intro and skipped lessons as done once a later lesson is', () => {
-    expect(route.completedBy).toEqual([5, 5, 2, 1]);
+  it('counts students with nothing completed yet on the first stop', () => {
+    const route = classRoute(lessons, roster, [{ student_ref_id: 'amy', lesson_id: 'l1' }], titleOf, ['intro']);
+    expect(route.stops[0].students.map(s => s.id)).toEqual(['ben', 'cat', 'dan', 'eve']);
+    expect(route.noneCompleted).toBe(4);
+    expect(route.busiest).toBe(0);
+    expect(route.completedBy).toEqual([1, 0, 0]);
   });
 
-  it('lists students with no records as not started', () => {
-    const empty = classRoute(lessons, roster, [], titleOf);
-    expect(empty.notStarted).toHaveLength(5);
-    expect(empty.busiest).toBeNull();
-    expect(empty.completedBy).toEqual([0, 0, 0, 0]);
+  it('keeps every lesson when the game has no intro', () => {
+    expect(classRoute(lessons, roster, [], titleOf).stops).toHaveLength(4);
   });
 });
 
@@ -70,5 +74,17 @@ describe('studentCompletion', () => {
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ gameId: 'g1', completed: 3, total: 4 });
     expect(result[0].lessons.map(lesson => lesson.done)).toEqual([true, true, true, false]);
+  });
+});
+
+describe('introLessonIds', () => {
+  const roles = (map: Record<string, string>) => (id: string) => map[id];
+  it('finds the lessons marked intro', () => {
+    expect(introLessonIds(['a', 'b', 'c'], roles({ a: 'intro', c: 'final' }))).toEqual(['a']);
+  });
+  it('treats the last lesson as the final challenge when none is final, as the game does', () => {
+    expect(introLessonIds(['a', 'b'], roles({ a: 'intro', b: 'intro' }))).toEqual(['a']);
+    expect(introLessonIds(['a'], roles({ a: 'intro' }))).toEqual([]);
+    expect(introLessonIds([], roles({}))).toEqual([]);
   });
 });

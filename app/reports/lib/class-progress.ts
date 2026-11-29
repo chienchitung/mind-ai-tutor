@@ -40,6 +40,16 @@ function recordOwner(record: ProgressRecord) {
   return String(record.student_ref_id || record.student_id || '');
 }
 
+/**
+ * The game's intro lessons, resolved as the game resolves roles (game-engine's getPublicGameManifest):
+ * when no lesson is the final one, the last lesson becomes the final challenge whatever its role.
+ */
+export function introLessonIds(lessonIds: string[], roleOf: (lessonId: string) => string | undefined): string[] {
+  const roles = lessonIds.map(id => roleOf(id));
+  if (roles.length > 0 && !roles.includes('final')) roles[roles.length - 1] = 'final';
+  return lessonIds.filter((_, index) => roles[index] === 'intro');
+}
+
 export interface RouteStop {
   lessonId: string;
   index: number;
@@ -49,12 +59,17 @@ export interface RouteStop {
 }
 
 export interface ClassRoute {
+  /** The route's lessons, without the intro (which writes no record, so nobody is ever seen on it). */
   stops: RouteStop[];
   finished: RouteStudent[];
-  notStarted: RouteStudent[];
+  /**
+   * Students with no completed lesson yet. They are counted on the first stop: until a student
+   * finishes it, working on it and not having started look the same in the records.
+   */
+  noneCompleted: number;
   /** The stop with the most students on it (null when nobody is mid-route). */
   busiest: number | null;
-  /** Per lesson: how many of the class have completed it. */
+  /** Per stop: how many of the class have completed it. */
   completedBy: number[];
 }
 
@@ -63,7 +78,10 @@ export function classRoute(
   students: RouteStudent[],
   records: ProgressRecord[],
   titleOf: (lessonId: string) => string,
+  introIds: string[] = [],
 ): ClassRoute {
+  const intro = new Set(introIds);
+  const routeIds = lessonIds.filter(id => !intro.has(id));
   const completedByStudent = new Map<string, Set<string>>();
   for (const record of records) {
     const owner = recordOwner(record);
@@ -73,16 +91,16 @@ export function classRoute(
     completedByStudent.set(owner, set);
   }
 
-  const stops: RouteStop[] = lessonIds.map((lessonId, index) => ({ lessonId, index, label: titleOf(lessonId), students: [] }));
+  const stops: RouteStop[] = routeIds.map((lessonId, index) => ({ lessonId, index, label: titleOf(lessonId), students: [] }));
   const finished: RouteStudent[] = [];
-  const notStarted: RouteStudent[] = [];
-  const completedBy = lessonIds.map(() => 0);
+  let noneCompleted = 0;
+  const completedBy = routeIds.map(() => 0);
 
   for (const student of students) {
-    const furthest = furthestCompleted(lessonIds, completedByStudent.get(student.id) ?? []);
+    const furthest = furthestCompleted(routeIds, completedByStudent.get(student.id) ?? []);
     for (let i = 0; i <= furthest; i++) completedBy[i] += 1;
-    if (furthest < 0) notStarted.push(student);
-    else if (furthest >= lessonIds.length - 1) finished.push(student);
+    if (furthest < 0) noneCompleted += 1;
+    if (furthest >= routeIds.length - 1) finished.push(student);
     else stops[furthest + 1].students.push(student);
   }
 
@@ -90,7 +108,7 @@ export function classRoute(
   stops.forEach((stop, index) => {
     if (stop.students.length && (busiest === null || stop.students.length > stops[busiest].students.length)) busiest = index;
   });
-  return { stops, finished, notStarted, busiest, completedBy };
+  return { stops, finished, noneCompleted, busiest, completedBy };
 }
 
 export interface GameCompletion {
