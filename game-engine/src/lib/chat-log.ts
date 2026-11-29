@@ -75,11 +75,11 @@ export class LessonChatLog {
 
 async function saveUnsaved(entries: Entry[], save: (message: LoggedMessage) => Promise<boolean>) {
   for (const entry of entries) {
-    // An empty message can never be saved: don't let it hold up the ones after it
+    // An empty message can never be saved
     if (entry.saved || !savable(entry)) continue;
-    // Keep the order: stop at the first failure and try again with the next message
-    if (!(await save(strip(entry)))) return;
-    entry.saved = true;
+    // One that fails is tried again with the next message, or saved with the record at completion;
+    // it never holds up the ones after it (each keeps its own timestamp, which orders the chat)
+    entry.saved = Boolean(await save(strip(entry)));
   }
 }
 
@@ -87,6 +87,10 @@ function savable(entry: Entry) {
   return entry.content.trim().length > 0;
 }
 
+/** The longest message the database takes (chat_messages_insert_linked_student). */
+export const MAX_MESSAGE_LENGTH = 10000;
+
 function strip({ content, is_user, timestamp }: Entry): LoggedMessage {
-  return { content, is_user, timestamp };
+  // A longer message is cut to fit rather than lost
+  return { content: Array.from(content).slice(0, MAX_MESSAGE_LENGTH).join(''), is_user, timestamp };
 }

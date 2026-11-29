@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LessonChatLog, type LoggedMessage } from './chat-log';
+import { LessonChatLog, MAX_MESSAGE_LENGTH, type LoggedMessage } from './chat-log';
 
 const message = (content: string, is_user = true): LoggedMessage => ({ content, is_user, timestamp: '2026-11-29T08:00:00Z' });
 const greeting = message('歡迎', false);
@@ -110,6 +110,26 @@ describe('LessonChatLog', () => {
     await offline.complete(done);
     expect(done.saveWithRecord).not.toHaveBeenCalled();
     expect(done.countQuestions).toHaveBeenCalledWith(1);
+  });
+
+  it('does not let a message the database rejects hold up the ones after it', async () => {
+    const sent: string[] = [];
+    const save = async (m: LoggedMessage) => { if (m.content === '被拒絕') return false; sent.push(m.content); return true; };
+    const log = new LessonChatLog();
+    await log.add(message('被拒絕'), save);
+    await log.add(message('之後的問題'), save);
+    expect(sent).toEqual(['之後的問題']);
+    const done = steps(1);
+    await log.complete(done);
+    // Saved with the record at completion instead
+    expect(done.saveWithRecord.mock.calls.map(([m]) => m.content)).toEqual(['被拒絕']);
+  });
+
+  it('cuts a message longer than the database takes to fit', async () => {
+    const lengths: number[] = [];
+    const log = new LessonChatLog();
+    await log.add(message('字'.repeat(MAX_MESSAGE_LENGTH + 50)), async m => { lengths.push(Array.from(m.content).length); return true; });
+    expect(lengths).toEqual([MAX_MESSAGE_LENGTH]);
   });
 
   it('saves nothing as sent without a saver', async () => {
