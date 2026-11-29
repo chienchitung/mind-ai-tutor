@@ -14,6 +14,8 @@ interface ClassRouteCardProps {
   gameId: string;
   gameTitle: string;
   lessonIds: string[];
+  /** The game's intro lessons: they write no learning record, so they are left off the route. */
+  introIds?: string[];
   /** The students in the report's class scope. */
   students: RouteStudent[];
   titleOf: (lessonId: string) => string;
@@ -42,7 +44,7 @@ async function loadGameRecords(gameId: string): Promise<ProgressRecord[]> {
  * Where the class is on one game's route: how many students stand on each lesson now, who has
  * finished and who has not started. Built for use during class too, with an automatic refresh.
  */
-export function ClassRouteCard({ gameId, gameTitle, lessonIds, students, titleOf, chinese }: ClassRouteCardProps) {
+export function ClassRouteCard({ gameId, gameTitle, lessonIds, introIds, students, titleOf, chinese }: ClassRouteCardProps) {
   const [records, setRecords] = useState<ProgressRecord[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -85,17 +87,17 @@ export function ClassRouteCard({ gameId, gameTitle, lessonIds, students, titleOf
   }, [autoRefresh, load]);
 
   const route = useMemo(
-    () => (records ? classRoute(lessonIds, students, records, titleOf) : null),
-    [records, lessonIds, students, titleOf],
+    () => (records ? classRoute(lessonIds, students, records, titleOf, introIds) : null),
+    [records, lessonIds, students, titleOf, introIds],
   );
 
-  const most = route ? Math.max(1, ...route.stops.map(stop => stop.students.length), route.finished.length, route.notStarted.length) : 1;
+  const most = route ? Math.max(1, ...route.stops.map(stop => stop.students.length), route.finished.length) : 1;
   const inProgress = route ? route.stops.reduce((sum, stop) => sum + stop.students.length, 0) : 0;
   const time = updatedAt?.toLocaleTimeString(chinese ? 'zh-TW' : 'en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-  const row = (key: string, label: string, list: RouteStudent[], tone: 'stop' | 'busiest' | 'finished' | 'idle') => {
+  const row = (key: string, label: string, list: RouteStudent[], tone: 'stop' | 'busiest' | 'finished') => {
     const expanded = open === key;
-    const color = tone === 'busiest' ? '#c2410c' : tone === 'finished' ? '#1f6f6b' : tone === 'idle' ? 'var(--chart-tick)' : CHART.series;
+    const color = tone === 'busiest' ? '#c2410c' : tone === 'finished' ? '#1f6f6b' : CHART.series;
     return (
       <li key={key} className="space-y-2">
         <button
@@ -175,16 +177,18 @@ export function ClassRouteCard({ gameId, gameTitle, lessonIds, students, titleOf
           <>
             <p className="text-sm text-muted-foreground">
               {chinese
-                ? `共 ${students.length} 人：${inProgress} 人進行中、${route.finished.length} 人全部完成、${route.notStarted.length} 人尚未開始`
-                : `${students.length} students: ${inProgress} in progress, ${route.finished.length} finished, ${route.notStarted.length} not started`}
+                ? `共 ${students.length} 人：${inProgress} 人還在路上、${route.finished.length} 人全部完成` + (route.noneCompleted ? `（其中 ${route.noneCompleted} 人還沒完成任何一關）` : '')
+                : `${students.length} students: ${inProgress} on the route, ${route.finished.length} finished` + (route.noneCompleted ? ` (${route.noneCompleted} with no lesson completed yet)` : '')}
             </p>
             <ul className="space-y-1">
-              {route.stops.map(stop =>
-                row(stop.lessonId, `${stop.index + 1}. ${stop.label}`, stop.students, stop.index === route.busiest ? 'busiest' : 'stop'))}
+              {route.stops.map(stop => {
+                // Nothing completed yet looks the same as working on the first lesson
+                const label = `${stop.index + 1}. ${stop.label}` + (stop.index === 0 && route.noneCompleted ? (chinese ? '（含還沒開始）' : ' (incl. not started)') : '');
+                return row(stop.lessonId, label, stop.students, stop.index === route.busiest ? 'busiest' : 'stop');
+              })}
             </ul>
             <ul className="space-y-1 border-t pt-4">
               {row('finished', chinese ? '全部完成' : 'Finished', route.finished, 'finished')}
-              {row('not-started', chinese ? '尚未開始' : 'Not started', route.notStarted, 'idle')}
             </ul>
             {failed && (
               <p className="text-xs text-destructive" role="alert">
@@ -193,8 +197,8 @@ export function ClassRouteCard({ gameId, gameTitle, lessonIds, students, titleOf
             )}
             <p className="text-xs text-muted-foreground">
               {chinese
-                ? '學習紀錄在學生完成一關時才寫入，所以這裡看得到誰停在哪一關，但看不到他在這關已經做了多久。'
-                : 'Records are written when a lesson is completed, so this shows where each student is, not how long they have been there.'}
+                ? '學習紀錄在學生完成一關時才寫入，所以這裡看得到誰停在哪一關，但看不到他在這關已經做了多久；還沒完成任何一關的學生，也分不出是正在做第 1 關還是還沒開始。序章不寫紀錄，所以不列出。'
+                : 'Records are written when a lesson is completed, so this shows where each student is, not how long they have been there; a student with nothing completed may be on the first lesson or not started yet. The intro writes no record and is not listed.'}
             </p>
           </>
         )}

@@ -71,9 +71,9 @@ export function CompletionRateChart({ games }: { games: GameCompletion[] }) {
             {game.title}・{chinese ? `${game.completed}/${game.total} 關` : `${game.completed}/${game.total}`}
           </h4>
           <ul className="space-y-2">
-            {game.lessons.map((lesson, index) => (
+            {game.lessons.map(lesson => (
               <li key={lesson.lessonId} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3 text-sm sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
-                <span className="truncate text-foreground/85" title={lesson.label}>{index + 1}. {lesson.label}</span>
+                <span className="truncate text-foreground/85" title={lesson.label}>{lesson.label}</span>
                 <Meter completed={lesson.done ? 1 : 0} total={1} height="h-2.5" />
                 <span className="text-right text-xs text-muted-foreground">
                   {lesson.done ? (chinese ? '已完成' : 'Done') : (chinese ? '還沒完成' : 'Not yet')}
