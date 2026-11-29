@@ -64,22 +64,45 @@ export function fileProgressUnder(gameId: string | undefined, previousStudentId:
   localStorage.removeItem(progressKey(gameId, null))
 }
 
+/** Whose progress is being kept right now: the student and class assignment it is saved under. */
+export function progressOwner(gameId?: string): string {
+  return progressKey(gameId)
+}
+
+export interface CompletedLessonsMerge {
+  starsPerLesson: number
+  xpPerLesson: number
+  /**
+   * The owner (from progressOwner) the completions were looked up for. When another student or
+   * assignment is active by the time they arrive, they are dropped instead of merged.
+   */
+  owner: string
+  /**
+   * Lessons with no learning record of their own (the intro) that any later completion implies;
+   * added without rewards, as completing them here gives none.
+   */
+  impliedLessonIds?: string[]
+}
+
 /**
  * Adds lessons the student completed elsewhere (another computer, cleared browser data) to the
  * progress on this one, with the same stars and experience a completion here would have given.
- * Returns the progress, saved, or unchanged when nothing was missing.
+ * Returns the progress, saved, or null when it belongs to someone else now.
  */
 export function mergeCompletedLessons(
   completedLessonIds: string[],
-  starsPerLesson: number,
-  xpPerLesson: number,
+  { starsPerLesson, xpPerLesson, owner, impliedLessonIds = [] }: CompletedLessonsMerge,
   gameId?: string,
   initialLessonId?: string,
-): UserProgress {
+): UserProgress | null {
+  if (progressOwner(gameId) !== owner) return null
   const progress = getProgress(gameId, initialLessonId)
   const missing = Array.from(new Set(completedLessonIds)).filter(id => !progress.completedLessons.includes(id))
-  if (missing.length === 0) return progress
-  progress.completedLessons = [...progress.completedLessons, ...missing]
+  const implied = completedLessonIds.length
+    ? impliedLessonIds.filter(id => !progress.completedLessons.includes(id) && !missing.includes(id))
+    : []
+  if (missing.length === 0 && implied.length === 0) return progress
+  progress.completedLessons = [...implied, ...progress.completedLessons, ...missing]
   progress.stars += starsPerLesson * missing.length
   progress.exp += xpPerLesson * missing.length
   progress.level = Math.max(progress.level, Math.floor(progress.exp / 100) + 1)

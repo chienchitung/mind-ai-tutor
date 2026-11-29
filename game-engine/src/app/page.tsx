@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import { Check, KeyRound, Trophy, UserRound } from "lucide-react"
 import { QuestHome } from "@/components/QuestHome"
 import { lessons as legacyLessons } from '@/data/lessons'
-import { fileProgressUnder, getProgress, mergeCompletedLessons, resetProgress } from '@/lib/progress'
+import { fileProgressUnder, getProgress, mergeCompletedLessons, progressOwner, resetProgress } from '@/lib/progress'
 import { getPublicGameManifest } from '@/lib/game-manifest'
 import { gameStorageKey } from '@/lib/game-storage'
 import { Button } from "@/components/ui/button"
@@ -165,11 +165,12 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
         }));
         // A signed-in student's route also includes what they completed on other computers
         if (gameId) {
-          const rewards = manifestRewards;
+          const lessonsNow = activeLessons;
+          const restore = restoreOptions(manifestRewards, lessonsNow);
           getCompletedLessonIds(gameId).then(completed => {
             if (!completed?.length) return;
-            const merged = mergeCompletedLessons(completed, rewards?.starsPerLesson ?? 10, rewards?.xpPerLesson ?? 20, gameId, activeLessons[0]?.lesson_id);
-            setProgress(prev => ({ ...prev, ...merged }));
+            const merged = mergeCompletedLessons(completed, restore, gameId, lessonsNow[0]?.lesson_id);
+            if (merged) setProgress(prev => ({ ...prev, ...merged }));
           }).catch(error => console.error('Failed to restore progress:', error));
         }
         setHasStudentId(!!savedStudentId);
@@ -326,10 +327,13 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     const initialLessonId = mappedLessons[0]?.lesson_id;
     let studentProgress = getProgress(gameId, initialLessonId);
     if (studentRefId && gameId) {
+      const restore = restoreOptions(gameDefinition?.settings.rewards, mappedLessons);
       const completed = await getCompletedLessonIds(gameId);
       if (completed?.length) {
-        const rewards = gameDefinition?.settings.rewards;
-        studentProgress = mergeCompletedLessons(completed, rewards?.starsPerLesson ?? 10, rewards?.xpPerLesson ?? 20, gameId, initialLessonId);
+        const merged = mergeCompletedLessons(completed, restore, gameId, initialLessonId);
+        // Null: someone else signed in while the lookup ran; this sign-in is no longer current
+        if (!merged) return;
+        studentProgress = merged;
       }
     }
     setProgress(prev => ({ ...prev, ...studentProgress }));
@@ -345,6 +349,15 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
       setLoadError('這款遊戲尚未設定任何關卡');
     }
   };
+
+  /** How restored completions are counted, for whoever is signed in at this moment. */
+  const restoreOptions = (rewards: GameDefinition['settings']['rewards'], lessons: Lesson[]) => ({
+    starsPerLesson: rewards?.starsPerLesson ?? 10,
+    xpPerLesson: rewards?.xpPerLesson ?? 20,
+    owner: progressOwner(gameId),
+    // The intro keeps no learning record; finishing any later lesson means it was done
+    impliedLessonIds: lessons.filter(lesson => lesson.role === 'intro').map(lesson => lesson.lesson_id),
+  });
 
   const handleGuestStart = () => {
     // Guests stay pseudonymous and device-local - never a student number,

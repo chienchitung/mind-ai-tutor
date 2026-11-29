@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fileProgressUnder, getProgress, mergeCompletedLessons, resetProgress, updateLessonProgress } from './progress'
+import { fileProgressUnder, getProgress, mergeCompletedLessons, progressOwner, resetProgress, updateLessonProgress } from './progress'
 
 const GAME = 'g1'
 const signIn = (id: string | null) => {
@@ -51,19 +51,42 @@ describe('progress per student', () => {
 
 describe('mergeCompletedLessons', () => {
   beforeEach(() => { window.localStorage.clear(); signIn('amy') })
+  const rewards = () => ({ starsPerLesson: 10, xpPerLesson: 20, owner: progressOwner(GAME) })
 
   it('adds lessons completed elsewhere with the usual rewards, once', () => {
     updateLessonProgress('l0', 10, 20, GAME)
-    const merged = mergeCompletedLessons(['l0', 'l1', 'l2', 'l2'], 10, 20, GAME)
+    const merged = mergeCompletedLessons(['l0', 'l1', 'l2', 'l2'], rewards(), GAME)!
     expect(merged.completedLessons).toEqual(['l0', 'l1', 'l2'])
     expect(merged).toMatchObject({ stars: 30, exp: 60 })
     expect(getProgress(GAME)).toMatchObject({ completedLessons: ['l0', 'l1', 'l2'], stars: 30 })
     // Nothing new: unchanged
-    expect(mergeCompletedLessons(['l1'], 10, 20, GAME)).toMatchObject({ stars: 30, exp: 60 })
+    expect(mergeCompletedLessons(['l1'], rewards(), GAME)).toMatchObject({ stars: 30, exp: 60 })
   })
 
   it('levels up as experience is added', () => {
-    const merged = mergeCompletedLessons(['a', 'b', 'c', 'd', 'e', 'f'], 10, 20, GAME)
+    const merged = mergeCompletedLessons(['a', 'b', 'c', 'd', 'e', 'f'], rewards(), GAME)!
     expect(merged.level).toBe(2)
+  })
+
+  it('drops completions that arrive after another student signed in', () => {
+    const forAmy = rewards()
+    signIn('ben')
+    expect(mergeCompletedLessons(['l0', 'l1'], forAmy, GAME)).toBeNull()
+    expect(getProgress(GAME).completedLessons).toEqual([])
+    signIn('amy')
+    expect(getProgress(GAME).completedLessons).toEqual([])
+  })
+
+  it('drops completions that arrive after the class assignment changed', () => {
+    const before = rewards()
+    window.localStorage.setItem(`game:${GAME}:game_assignment_id`, 'class-b')
+    expect(mergeCompletedLessons(['l0'], before, GAME)).toBeNull()
+  })
+
+  it('marks the intro done, without rewards, once any later lesson is', () => {
+    const merged = mergeCompletedLessons(['l1'], { ...rewards(), impliedLessonIds: ['intro'] }, GAME)!
+    expect(merged.completedLessons).toEqual(['intro', 'l1'])
+    expect(merged).toMatchObject({ stars: 10, exp: 20 })
+    expect(mergeCompletedLessons([], { ...rewards(), impliedLessonIds: ['intro'] }, GAME)?.completedLessons).toEqual(['intro', 'l1'])
   })
 })
