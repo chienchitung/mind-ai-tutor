@@ -1,3 +1,5 @@
+> **已過時**：這份是早期的實作說明。現在新遊戲的關卡成員與順序以 `digital_games.lesson_ids` 為準，各關設定在 `digital_games.settings.lessonOverrides`；`lesson_order_mappings` 只給最早的 Excel Master 舊版入口相容用。現況見 [`../../game-engine/README.md`](../../game-engine/README.md)。
+
 # Lesson Order Implementation Guide
 
 This guide explains how to implement and use the lesson order mapping system for digital games.

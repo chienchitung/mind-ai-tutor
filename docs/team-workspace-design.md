@@ -1,7 +1,7 @@
 # 團隊共編（Team Workspace）設計方案
 
-日期：2026-09-02
-狀態：草案，尚未實作 — 需要確認下方「待決策問題」後才開始動工
+日期：2026-09-02（2026-11-30 更新狀態）
+狀態：**已實作**。`teams`、`team_members`、`lessons`／`events`／`feedback`／`digital_games` 的 `team_id` 與 RLS 都已上線；`live_sessions` 尚未納入（見文末）。下方「待決策問題」保留當時的討論，已照建議值實作。
 
 ## 背景與目標
 
@@ -127,12 +127,12 @@ using (public.is_team_member(team_id))
 
 - **資料庫遷移**：中等風險。要動到 5 張左右既有表的 schema 跟 RLS policy，照現有 `supabase/scripts/*.sql` 的模式一次一張表做、每張都可獨立驗證，風險可控，但因為要跑在正式 Supabase 上，仍然只能由你手動執行、我沒辦法在這個環境直接跑。
 - **前端**：中等工作量。設定頁新增成員管理 UI、所有「新增資料」的表單要改成寫入 `team_id` 而不是 `user_id`，這部分改動面比較廣（觸及 lessons/events/feedback/digital_games/live-session 好幾個頁面的建立邏輯），建議拆成多個小 PR 一張表一張表做，而不是一次全部改完。
-- **不影響**：`admin` 角色、game-engine 那邊讀 `lessons`/`markdown_content` 給學生玩遊戲用的 anon 讀取（`lessons_select_anon` policy）完全不受影響，因為那條 policy 本來就跟 owner/team 無關。
+- **不影響**：`admin` 角色。（當時 game-engine 靠 `lessons_select_anon` 讀課程；這條規則已由 migration `20261129150000` 移除，學生端改用 `get_public_game_manifest`／`get_public_lesson`，見 [`architecture.md`](./architecture.md)。）
 
 ## 建議實作順序
 
 1. ~~先確認上面 4 個待決策問題~~ — 已確認，照本文件的建議值進行。
 2. ~~`teams`/`team_members` 表 + `is_team_member()` 函式 + migration 腳本~~ — 已寫成 `supabase/scripts/add_team_workspaces.sql`（純新增，不動任何既有表，上線零風險），還多加了 `create_team`/`invite_team_member`/`remove_team_member`/`list_team_members` 四支 RPC，成員管理全部走這幾支函式，不開放直接寫 `teams`/`team_members`。**這個腳本需要你手動到 Supabase SQL editor 執行一次**，我在這個環境沒有資料庫存取權限。
 3. ~~選 `events` 當試點~~ — `supabase/scripts/add_team_scoping_events.sql` 已完成（加 `team_id` 欄位 + 換 RLS policy + `share_my_events_with_team()`）。設定頁的成員管理 UI 也已完成（列出成員、邀請、移除、離開）。
-4. **已完成**：確認 `events` 這條路徑沒問題後，`lessons`/`feedback`/`digital_games` 依樣比照辦理，寫成 `supabase/scripts/add_team_scoping_lessons.sql`／`add_team_scoping_feedback.sql`／`add_team_scoping_digital_games.sql`，同樣的三步驟（加 `team_id` 欄位 + subquery default + 換 RLS policy + `share_my_X_with_team()`）。`lessons` 多一個例外：`lessons_select_anon`（開放給 `anon` 角色，game-engine 讀取課程內容用）完全不動，只換 `authenticated` 角色的 select policy。設定頁的「分享我的活動」按鈕也擴充成「分享我的舊資料」，一次呼叫全部 4 支 `share_my_*_with_team()`，回報各類型分享了幾筆。**這三個腳本一樣需要你手動到 Supabase SQL editor 各自執行一次**。
+4. **已完成**：確認 `events` 這條路徑沒問題後，`lessons`/`feedback`/`digital_games` 依樣比照辦理，寫成 `supabase/scripts/add_team_scoping_lessons.sql`／`add_team_scoping_feedback.sql`／`add_team_scoping_digital_games.sql`，同樣的三步驟（加 `team_id` 欄位 + subquery default + 換 RLS policy + `share_my_X_with_team()`）。`lessons` 多一個例外：當時 `lessons_select_anon`（開放給 `anon` 角色，game-engine 讀取課程內容用）完全不動，只換 `authenticated` 角色的 select policy。這條規則後來已由 migration `20261129150000` 移除。設定頁的「分享我的活動」按鈕也擴充成「分享我的舊資料」，一次呼叫全部 4 支 `share_my_*_with_team()`，回報各類型分享了幾筆。**這三個腳本一樣需要你手動到 Supabase SQL editor 各自執行一次**。
 5. `live_sessions` 尚未比照辦理——是否需要，以及要不要連同 live session 底下的問題/投票/回饋一起納入工作區共用，留待之後有需求再談。
