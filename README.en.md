@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-15-black?logo=nextdotjs&logoColor=white">
+  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs&logoColor=white">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white">
   <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Postgres%20%2B%20Auth-3FCF8E?logo=supabase&logoColor=white">
   <img alt="Tests" src="https://img.shields.io/badge/Tests-Vitest-6E9F18?logo=vitest&logoColor=white">
@@ -15,7 +15,7 @@
 
 A teaching-management platform for teachers: lessons, digital games, AI-generated quizzes, student management, a calendar, live in-class interaction, and analytics — with support for multiple teachers sharing one workspace. The frontend is Next.js (App Router); the database, auth, and realtime layer run entirely on Supabase. A separately-deployed game engine sub-project (`game-engine/`) is mounted under `/games` on the same domain via a Vercel Multi-Zones rewrite.
 
-> This README was rewritten from the actual current codebase — the previous version was out of date (it referenced a `.env.example` that doesn't exist and only documented one small feature, lesson ordering).
+For the system architecture (how the parts fit together, who can read and write what, and how database changes and deploys work), see [`docs/architecture.md`](./docs/architecture.md) (Traditional Chinese).
 
 ## Project layout
 
@@ -33,7 +33,8 @@ mind-ai-tutor/
 │   ├── migrations/ #   Newer incremental migrations (timestamp-prefixed)
 │   └── scripts/    #   Older SQL run by hand in the SQL editor, plus their tests
 ├── public/         # Static assets (brand images, fonts, pdf.js worker, models)
-├── docs/           # Design docs, acceptance notes, email templates
+├── docs/           # Architecture, database reference, feature docs (index: docs/README.md)
+├── .github/        # CI: type-check, tests, build, game template snapshot diffs
 ├── proxy.ts        # App-wide auth gate
 ├── next.config.ts  # Security headers (CSP, etc.) + the /games Multi-Zones rewrite
 └── game-engine/    # Independently-deployed game engine sub-app, see game-engine/README.md
@@ -44,15 +45,16 @@ mind-ai-tutor/
 ## Core features
 
 - **Auth**: email/password, Google OAuth, forgot/reset password, Supabase Auth
-- **Students**: profiles, progress, attendance, assignments
+- **Students and classes**: roster, classes, assigning digital games to a class (class-specific links), attendance and assignments
 - **Lessons**: create and edit teaching content
-- **Digital Games**: a data-driven game engine - level content, order, the AI tutor's prompt, and rewards are all configured from the teacher app, no engine code changes needed
+- **Digital Games**: a data-driven game engine (3D island map, 6 visual templates, the Ellis AI tutor) - level content, order, the AI tutor's prompt, and rewards are all configured from the teacher app, no engine code changes needed; answers are checked server-side
 - **AI Quiz**: Gemini-generated quizzes, practice exercises, and learning analysis, with shareable public links for students to take them
-- **Live Session**: a teacher runs a live class - slides plus polls/Q&A/live reactions; students join with a code, no account needed
+- **Live Session**: a teacher runs a live class - slides (with dual-screen projection and pen tools) plus polls/Q&A/live reactions; students join with a code, no account needed; classes can be recorded, with AI-written notes afterwards
+- **Classroom tools**: a class timer and a random presentation order, ready to project full screen
 - **Events**: a calendar with tag/status/priority filters
 - **Feedback**: two-way notes between teachers and parents/students
 - **Activities**: system notifications and change history
-- **Reports**: time-spent distribution, completion rates, a learning timeline, category breakdowns, AI interaction distribution
+- **Reports**: where the class is in each game, each student's completion and learning timeline, AI tutor conversations (including lessons not yet completed), AI learning analysis
 - **Team Workspace**: an account can create or join one workspace to share lessons and events with other teachers; pre-existing data is not shared automatically - a teacher opts in per resource
 - **Admin**: an admin-only back office
 - **i18n**: Traditional Chinese / English
@@ -60,8 +62,9 @@ mind-ai-tutor/
 
 ## Tech stack
 
-- **Framework**: Next.js (App Router), React, TypeScript
-- **UI**: Tailwind CSS, Radix UI (shadcn/ui-style components), lucide-react icons
+- **Framework**: Next.js 16 (App Router), React 19, TypeScript
+- **Game 3D**: three.js, React Three Fiber (`game-engine/` only)
+- **UI**: Tailwind CSS 3, Radix UI (shadcn/ui-style components), lucide-react icons
 - **Backend/DB**: Supabase (Postgres + Auth + Row Level Security + Realtime)
 - **AI**: Google Gemini (`@google/genai`), called server-side only - the API key never reaches the browser
 - **State**: React Context, TanStack Query
@@ -125,13 +128,13 @@ Open [http://localhost:3000](http://localhost:3000).
 ```bash
 npm test              # vitest run
 npx tsc --noEmit -p . # TypeScript type-check
-npm run lint           # next lint
+npm run lint           # ESLint (main app; game-engine's currently fails to start, see game-engine/README.md)
 npm run build          # production build
 ```
 
 ## Database setup
 
-All SQL lives under `supabase/` and is **run manually in the Supabase SQL editor** (there's no Supabase CLI deploy wired up):
+All SQL lives under `supabase/` and is **run manually in the Supabase SQL editor** (there's no Supabase CLI deploy wired up). Each migration's PR says whether to apply it before or after deploying; the rules are in [`docs/architecture.md`](./docs/architecture.md).
 
 - `supabase/migrations/` - every new schema change goes here, named with a timestamp prefix (e.g. `20261002020000_add_learning_analysis_reports.sql`) and applied in filename order.
 - `supabase/scripts/` - the older SQL. Each file is written to be idempotent (`create table if not exists`, `create or replace function`, `drop policy if exists` followed by `create policy`, and so on). Files like `inspect_*.sql` and `set_user_admin.sql` are query/maintenance tools, not schema changes.
@@ -159,7 +162,12 @@ The main app's `next.config.ts` `rewrites()` proxies `/games/*` to `GAME_ENGINE_
 
 ## Documentation
 
-`docs/` has design docs and acceptance notes per feature - e.g. `live-session-design.md` (Live Session), `team-workspace-design.md` (Team Workspace), `admin-overview.md` (the admin back office), `email-templates/` (Supabase Auth email templates). Worth a read before touching the feature it covers.
+The docs index is [`docs/README.md`](./docs/README.md):
+- Reference docs describing the current system: architecture, database, game engine.
+- Feature docs and setup steps: team workspaces, live-class projection, game covers, email templates.
+- `docs/history/`: past change notes and acceptance reports, frozen at the time they were written.
+
+Read the matching doc before changing a feature, and update it with your change.
 
 ## License
 
