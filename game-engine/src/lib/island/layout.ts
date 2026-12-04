@@ -22,9 +22,23 @@ export const REGION_START = [0, 5, 9, 13] as const
 export const regionOf = (index: number) => (index < 5 ? 0 : index < 9 ? 1 : index < 13 ? 2 : 3)
 
 export const REGION_CENTERS: Record<'floaters' | 'station', [number, number, number][]> = {
-  floaters: [[-1.5, 7.5, 1.8], [6.5, 1, 2.6], [-2.5, -4.5, 3.4], [4.5, -10.5, 4.2]],
+  floaters: [[-1.5, 7.5, 1.55], [6.5, 1, 3.75], [-2.5, -4.5, 3.15], [4.5, -10.5, 4.45]],
   station: [[0, 9, 0.4], [9, 0.5, 1.0], [0.5, -9, 1.6], [-9, -1.5, 2.2]],
 }
+
+const COAST_GRADES = [
+  [0.55, -0.016, -0.025],
+  [0.87, 0.012, -0.085],
+  [1.19, 0.024, -0.072],
+  [1.38, -0.037, -0.077],
+] as const
+
+export function coastalHeight(region: number, x: number, z: number) {
+  const [base, dx, dz] = COAST_GRADES[region]
+  return base + dx * x + dz * z
+}
+
+export const CAMP_BRIDGE_START = 9
 
 const ARCHIPELAGO: [number, number][] = [
   [0, 9], [-3, 7.6], [-5.2, 5], [-2.6, 3.4], [0.6, 4.6],
@@ -43,11 +57,11 @@ function spotAt(layout: IslandLayout, i: number): IslandSpot {
     }
     case 'hexes': { // separate stages, three to a row, like a level select
       const row = Math.floor(i / 3), col = i % 3
-      return { x: (row % 2 ? 1 - col : col - 1) * 4 + (row % 2 ? 0.8 : -0.8), z: 9 - row * 3.4, y: 0.5 + region * 0.35 + (i % 2) * 0.15, region }
+      return { x: (row % 2 ? 1 - col : col - 1) * 4 + (row % 2 ? 0.8 : -0.8), z: 9 - row * 3.4, y: 0.5 + region * 0.35 + (region === 3 ? 0 : (i % 2) * 0.15), region }
     }
     case 'lake': { // a trail around a lake, climbing toward the summit
       const a = Math.PI / 2 + i * ((Math.PI * 2 * 0.86) / 16)
-      return { x: Math.cos(a) * 7.2, z: Math.sin(a) * 7.6, y: [0.35, 0.5, 0.75, 1.2][region] + (region === 3 ? j * 0.15 : 0), region }
+      return { x: Math.cos(a) * 7.2, z: Math.sin(a) * 7.6, y: [0.35, 0.5, 0.75, 1.23][region] + (region === 3 ? j * 0.31 : 0), region }
     }
     case 'floaters':
     case 'station': { // one islet or platform per region
@@ -58,7 +72,7 @@ function spotAt(layout: IslandLayout, i: number): IslandSpot {
     }
     default: {
       const [x, z] = ARCHIPELAGO[i]
-      return { x, z, y: [0.35, 0.7, 1.25, 0.85][region], region }
+      return { x, z, y: coastalHeight(region, x, z), region }
     }
   }
 }

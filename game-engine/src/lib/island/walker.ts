@@ -1,5 +1,5 @@
 import type { IslandLayout, IslandSpot } from './layout'
-import { REGION_CENTERS, regionOf } from './layout'
+import { REGION_CENTERS, coastalHeight, regionOf } from './layout'
 
 export interface Point { x: number; y: number; z: number }
 
@@ -23,8 +23,13 @@ const ringLayout = (layout?: IslandLayout): layout is 'floaters' | 'station' => 
 /** Where the player stands at a stop: just in front of the building, toward the camera. */
 export function standPoint(spot: IslandSpot, layout?: IslandLayout): Point {
   if (ringLayout(layout)) return inward(spot, layout, 0.6)
+  if (layout === 'lake') {
+    const angle = Math.atan2(-spot.z, -spot.x) + 0.08
+    return { x: spot.x + Math.cos(angle) * 0.97, y: spot.y, z: spot.z + Math.sin(angle) * 0.97 }
+  }
   const [dx, dz] = offsetsFor(layout)
-  return { x: spot.x + dx, y: spot.y, z: spot.z + dz }
+  const x = spot.x + dx, z = spot.z + dz
+  return { x, y: layout === 'archipelago' ? coastalHeight(spot.region, x, z) : spot.y, z }
 }
 
 /** Lesson indexes the player passes through, in order, to get from one stop to another. */
@@ -49,7 +54,7 @@ export interface Walk {
 }
 
 function crossesGap(layout: IslandLayout, a: number, b: number) {
-  if (layout === 'hexes') return a !== b
+  if (layout === 'hexes') return a !== b && (regionOf(a) !== 3 || regionOf(b) !== 3)
   if (layout === 'floaters' || layout === 'station') return regionOf(a) !== regionOf(b)
   return false
 }
