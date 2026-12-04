@@ -1,53 +1,22 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { IslandLayout, IslandSpot } from './layout'
-import { REGION_CENTERS, islandSpots } from './layout'
-import type { IslandModelName, IslandTheme } from './themes'
+import { CAMP_BRIDGE_START, REGION_CENTERS, coastalHeight, islandSpots } from './layout'
+import type { IslandTheme } from './themes'
 import { DECORATION_MODELS } from './themes'
 import { HEX_STAGE_RADIUS, standPoint } from './walker'
+import { IslandKit as Kit, type IslandModels } from './kit'
+import { archiveLandmark, stationHub, stationModule } from './landmarks'
+import { campBank, campBridge, campLake, campLookout, coastalTerrain, trailSurface } from './terrain'
+import { arcadeArena, arcadeMachine, archiveDistrict, circuitBridge, toyWorkshop } from './districts'
 
-export type IslandModels = Partial<Record<IslandModelName, THREE.Object3D>>
+export type { IslandModels } from './kit'
 export type StopStatus = 'done' | 'current' | 'locked'
 
 /** Deterministic randomness: the same island every visit. */
 function seeded(seed = 7) {
   let value = seed
   return () => ((value = (value * 16807) % 2147483647) / 2147483647)
-}
-
-class Kit {
-  constructor(readonly theme: IslandTheme, readonly models: IslandModels) {}
-
-  mat(color: number, extra: THREE.MeshStandardMaterialParameters & { glowable?: boolean } = {}) {
-    const { glowable, ...rest } = extra
-    const glow = this.theme.glow && glowable
-    return new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, ...(glow ? { emissive: color, emissiveIntensity: 0.6 } : {}), ...rest })
-  }
-
-  mesh(geo: THREE.BufferGeometry, material: THREE.Material, shadow = true, outline = true) {
-    const m = new THREE.Mesh(geo, material)
-    m.castShadow = shadow
-    m.receiveShadow = true
-    if (outline && this.theme.outline !== undefined) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: this.theme.outline })))
-    return m
-  }
-
-  neonEdges(geo: THREE.BufferGeometry, color: number) {
-    return new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), new THREE.LineBasicMaterial({ color }))
-  }
-
-  glowMesh(geo: THREE.BufferGeometry, color: number) {
-    // toneMapped off so bloom picks the colour up on night templates
-    return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, toneMapped: false }))
-  }
-
-  model(name: IslandModelName, scale = 1) {
-    const source = this.models[name]
-    if (!source) return null
-    const copy = source.clone(true)
-    copy.scale.setScalar(scale)
-    copy.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
-    return copy
-  }
 }
 
 // ---- Decorations: Kenney models where the template has them, simple shapes otherwise ----
@@ -62,7 +31,15 @@ function decoration(kit: Kit, rand: () => number) {
     case 'neon': {
       const geo = new THREE.ConeGeometry(0.35, 1.1, 4)
       const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x120d3a })); body.position.y = 0.55; g.add(body)
-      const edges = kit.neonEdges(geo, r > 0.5 ? 0x49e7ff : 0xff4fd8); edges.position.y = 0.55; g.add(edges)
+      const edges = kit.neonEdges(geo, r > 0.72 ? 0xa850a3 : 0x326c9a); edges.position.y = 0.55; g.add(edges)
+      break
+    }
+    case 'block': {
+      const color = kit.theme.roofs[Math.floor(r * 4)]
+      const plastic = kit.mat(color, { roughness: 0.43 })
+      kit.at(g, new RoundedBoxGeometry(0.51, 0.25, 0.38, 1, 0.05), plastic, 0, 0.125, 0)
+      kit.at(g, new THREE.CylinderGeometry(0.09, 0.1, 0.08, 10), plastic, 0, 0.272, 0)
+      g.rotation.y = r * Math.PI
       break
     }
     case 'antenna': {
@@ -90,8 +67,10 @@ export interface IslandLand {
   regions: THREE.Group[]
   /** Separate stage tiles (neon template), shown once the teacher has made that lesson. */
   stages: THREE.Object3D[]
+  /** Terrain outlines beyond the stops that the overview camera should frame. */
+  cameraAnchors: { x: number; y: number; z: number }[][]
   boat: THREE.Object3D | null
-  lake: { x: number; z: number; y: number; radius: number } | null
+  lake: ReturnType<typeof campLake> | null
   spots: IslandSpot[]
   dispose: () => void
 }
@@ -103,6 +82,7 @@ export function buildLand(theme: IslandTheme, layout: IslandLayout, models: Isla
   const root = new THREE.Group()
   const regions = [0, 1, 2, 3].map(() => { const g = new THREE.Group(); root.add(g); return g })
   const stages: THREE.Object3D[] = []
+  const cameraAnchors: IslandLand['cameraAnchors'] = []
   let boat: THREE.Object3D | null = null
   let lake: IslandLand['lake'] = null
 
@@ -114,7 +94,7 @@ export function buildLand(theme: IslandTheme, layout: IslandLayout, models: Isla
       // Keep the player's spot at every stop clear
       if (stands.some(p => Math.hypot(p.x - x, p.z - z) < 1.1)) continue
       const deco = decoration(kit, rand)
-      deco.position.set(x, spot.y, z)
+      deco.position.set(x, layout === 'archipelago' ? coastalHeight(spot.region, x, z) : spot.y, z)
       g.add(deco)
     }
   }
@@ -140,93 +120,184 @@ export function buildLand(theme: IslandTheme, layout: IslandLayout, models: Isla
   }
 
   if (layout === 'plates') {
+    const studGeo = new THREE.CylinderGeometry(0.155, 0.17, 0.1, 12)
     regions.forEach((g, r) => {
       const pts = spots.filter(p => p.region === r), top = pts[0].y, z = pts[0].z
-      const minX = Math.min(...pts.map(p => p.x)) - 1.6, maxX = Math.max(...pts.map(p => p.x)) + 1.6, w = maxX - minX, h = top + 1.2
-      const plate = kit.mesh(new THREE.BoxGeometry(w, h, 3.4), kit.mat(theme.grass[r]), false, false)
-      plate.position.set((minX + maxX) / 2, top - h / 2, z); g.add(plate)
-      plate.add(new THREE.LineSegments(new THREE.EdgesGeometry(plate.geometry), new THREE.LineBasicMaterial({ color: 0x111111 })))
-      for (let k = 0; k < Math.round(w / 1.25); k++) [-1.45, 1.45].forEach(dz => {
-        const stud = kit.mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.1, 10), kit.mat(theme.grass[r]), false, false)
-        stud.position.set(minX + 0.6 + k * 1.25, top + 0.05, z + dz); g.add(stud)
-      })
+      const minX = Math.min(...pts.map(p => p.x)) - 1.6, maxX = Math.max(...pts.map(p => p.x)) + 1.6
+      const width = maxX - minX, cx = (minX + maxX) * 0.5
+      const plastic = kit.mat(theme.grass[r], { roughness: 0.42 })
+      const side = kit.mat(new THREE.Color(theme.grass[r]).multiplyScalar(0.63).getHex(), { roughness: 0.46 })
+      kit.at(g, new RoundedBoxGeometry(width, top + 0.62, 3.36, 1, 0.12), side, cx, (top - 0.62) / 2, z, false)
+      kit.at(g, new RoundedBoxGeometry(width + 0.03, 0.31, 3.43, 1, 0.11), plastic, cx, top - 0.155, z, false)
+      for (let k = 0; k < Math.round(width / 1.17); k++) {
+        for (const offset of [-1.32, 1.32]) {
+          kit.at(g, studGeo, plastic, minX + 0.58 + k * 1.17, top + 0.045, z + offset, false)
+        }
+      }
       pts.forEach(p => decorate(p, g, true))
+      const workshop = toyWorkshop(kit, r)
+      workshop.position.set((pts[1].x + pts[2].x) / 2, top, z - 1.24)
+      workshop.rotation.y = r >= 2 ? -0.16 : 0
+      g.add(workshop)
     })
-    dockAt(regions[0], spots[0])
+    const start = spots[0]
+    const plastic = kit.mat(0x7454dc, { roughness: 0.42 })
+    const tile = new RoundedBoxGeometry(1.2, 0.32, 0.52, 1, 0.075)
+    for (let k = 0; k < 4; k++) {
+      const z = start.z + 1.82 + k * 0.45
+      const y = start.y - 0.16 - k * 0.14
+      kit.at(regions[0], tile, plastic, start.x, y, z)
+      for (const offset of [-0.32, 0.32]) kit.at(regions[0], studGeo, plastic, start.x + offset, y + 0.18, z, false)
+    }
   } else if (layout === 'hexes') {
     spots.forEach((p, i) => {
-      const geo = new THREE.CylinderGeometry(HEX_STAGE_RADIUS, HEX_STAGE_RADIUS - 0.15, 0.5, 6)
-      const stage = new THREE.Group(); stage.userData.spotIndex = i; regions[p.region].add(stage); stages.push(stage)
-      const tile = kit.mesh(geo, kit.mat(theme.grass[p.region]), false, false); tile.position.set(p.x, p.y - 0.25, p.z); stage.add(tile)
-      const edges = kit.neonEdges(geo, i % 2 ? 0x49e7ff : 0xff4fd8); edges.position.copy(tile.position); stage.add(edges)
-      // A glowing rim on the top face: the stages are the brightest thing in the dark scene
-      const rim = kit.glowMesh(new THREE.RingGeometry(HEX_STAGE_RADIUS - 0.16, HEX_STAGE_RADIUS - 0.04, 6, 1, Math.PI / 2), i % 2 ? 0x49e7ff : 0xff4fd8)
-      rim.rotation.x = -Math.PI / 2; rim.position.set(p.x, p.y + 0.005, p.z); stage.add(rim)
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, p.y + 0.4, 6), new THREE.MeshBasicMaterial({ color: 0x7c5cff, transparent: true, opacity: 0.6 }))
-      pillar.position.set(p.x, (p.y - 0.5) / 2 - 0.2, p.z); stage.add(pillar)
-      // Behind the building, clear of where the player stands at the front
-      if (rand() < 0.6) { const d = decoration(kit, rand); d.position.set(p.x + (rand() > 0.5 ? 0.8 : -0.8), p.y, p.z - 0.7 - rand() * 0.3); d.scale.multiplyScalar(0.7); stage.add(d) }
+      const stage = new THREE.Group()
+      stage.userData.spotIndex = i
+      regions[p.region].add(stage)
+      stages.push(stage)
+      const arena = p.region === 3
+      const radius = arena ? HEX_STAGE_RADIUS - 0.07 : HEX_STAGE_RADIUS
+      const tile = new THREE.CylinderGeometry(radius, radius - 0.12, 0.31, 6)
+      if (!arena) {
+        const base = kit.mat(theme.base, { roughness: 0.55, metalness: 0.22 })
+        kit.at(stage, new THREE.CylinderGeometry(radius - 0.13, radius - 0.33, 0.33, 6), base,
+          p.x, p.y - 0.42, p.z, false)
+      }
+      kit.at(stage, tile, kit.mat(theme.grass[p.region]), p.x, p.y - 0.155, p.z, false)
+      const trim = arena ? 0x816084 : p.region === 1 ? 0x528cb3 : 0x4288b8
+      const rim = kit.glowMesh(new THREE.RingGeometry(radius - 0.14, radius - 0.075, 6, 1, Math.PI / 2), trim)
+      rim.rotation.x = -Math.PI / 2
+      rim.position.set(p.x, p.y + 0.008, p.z)
+      stage.add(rim)
+      const previous = spots[i - 1]
+      if ((p.region === 1 || p.region === 2) && previous?.region === p.region) {
+        circuitBridge(kit, stage, previous, p)
+      }
+      if (i === 0) {
+        const cabinets = arcadeMachine(kit, 0, 0)
+        cabinets.position.set(p.x - 0.71, p.y, p.z - 0.69)
+        cabinets.rotation.y = 0.33
+        cabinets.scale.setScalar(0.87)
+        stage.add(cabinets)
+      } else if (!arena && rand() < 0.5) {
+        const accent = decoration(kit, rand)
+        accent.position.set(p.x + 0.8, p.y, p.z - 0.83)
+        accent.scale.setScalar(0.67)
+        stage.add(accent)
+      }
     })
+    regions[3].add(arcadeArena(kit, spots.filter(p => p.region === 3)))
   } else if (layout === 'floaters' || layout === 'station') {
     REGION_CENTERS[layout].forEach(([cx, cz, cy], r) => {
       const g = regions[r]
       if (layout === 'floaters') {
-        const top = kit.mesh(new THREE.CylinderGeometry(4.2, 3.8, 0.8, 10), kit.mat(theme.grass[r]), false, false); top.position.set(cx, cy - 0.4, cz); g.add(top)
-        const under = kit.mesh(new THREE.ConeGeometry(3.8, 2.6, 10), kit.mat(theme.base), false, false); under.rotation.x = Math.PI; under.position.set(cx, cy - 2.1, cz); g.add(under)
-        for (let k = 0; k < 3; k++) {
-          const c = kit.mesh(new THREE.OctahedronGeometry(0.25, 0), kit.mat(0xb58de0, { emissive: 0x6a3fa0, emissiveIntensity: 0.8 }), false, false)
-          c.position.set(cx + (rand() - 0.5) * 3, cy - 1.4 - rand() * 0.8, cz + (rand() - 0.5) * 3); c.userData.float = rand() * 6; g.add(c)
-        }
+        const { ground, outline } = archiveDistrict(kit, r)
+        ground.position.set(cx, cy, cz)
+        g.add(ground)
+        cameraAnchors[r] = outline.map(([x, z]) => ({ x: x + cx, y: cy, z: z + cz }))
+        const landmark = archiveLandmark(kit, r)
+        landmark.position.set(cx, cy, cz)
+        g.add(landmark)
+        spots.filter(p => p.region === r).forEach(p => decorate(p, g, true))
       } else {
-        const disc = kit.mesh(new THREE.CylinderGeometry(4.1, 4.1, 0.3, 28), kit.mat(theme.grass[r]), false, false); disc.position.set(cx, cy - 0.15, cz); g.add(disc)
-        const rim = kit.glowMesh(new THREE.TorusGeometry(4.1, 0.07, 6, 48), theme.roofs[r]); rim.rotation.x = Math.PI / 2; rim.position.set(cx, cy, cz); g.add(rim)
-        const thruster = kit.mesh(new THREE.ConeGeometry(0.7, 1.2, 12), kit.mat(0x203845), false, false); thruster.rotation.x = Math.PI; thruster.position.set(cx, cy - 0.9, cz); g.add(thruster)
-        const ang = Math.atan2(-cz, -cx), len = Math.max(0.5, Math.hypot(cx, cz) - 4.1 - 1.2), mid = 4.1 + len / 2
-        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1, 8), kit.mat(0x9fb4c0, { transparent: true, opacity: 0.6 }))
-        tube.scale.y = len; tube.rotation.z = Math.PI / 2; tube.rotation.y = -ang
-        tube.position.set(cx + Math.cos(ang) * mid, cy - 0.1, cz + Math.sin(ang) * mid); g.add(tube)
+        const { module, anchors } = stationModule(kit, cx, cy, cz, r)
+        const antenna = decoration(kit, rand)
+        antenna.position.set(r % 2 ? 2.72 : -2.72, 0, -2.8)
+        module.add(antenna)
+        g.add(module)
+        cameraAnchors[r] = anchors
       }
-      spots.filter(p => p.region === r).forEach(p => decorate(p, g, true))
     })
-    if (layout === 'station') {
-      const hub = new THREE.Group()
-      const core = kit.mesh(new THREE.CylinderGeometry(0.9, 1.2, 4, 12), kit.mat(0xdbe9f0), false, false); core.position.y = 1.2; hub.add(core)
-      const orbit = kit.glowMesh(new THREE.TorusGeometry(2.2, 0.12, 8, 48), 0x5ce0ff); orbit.position.y = 2; orbit.rotation.x = Math.PI / 2.3; orbit.userData.spinY = 0.01; hub.add(orbit)
-      const beacon = kit.glowMesh(new THREE.SphereGeometry(0.35, 12, 10), 0x43dfbc); beacon.position.y = 3.5; hub.add(beacon)
-      regions[0].add(hub)
-    }
+    if (layout === 'station') regions[0].add(stationHub(kit))
   } else if (layout === 'lake') {
-    spots.forEach((p, i) => {
-      blob(regions[p.region], p.x, p.z, p.y, 2.4 + rand() * 0.6, theme.grass[p.region])
-      const n = spots[i + 1]
-      if (n) blob(regions[p.region], (p.x + n.x) / 2, (p.z + n.z) / 2, Math.min(p.y, n.y), 2.2, theme.grass[p.region])
-      decorate(p, regions[p.region], false)
+    const bridgeStart = spots[CAMP_BRIDGE_START], bridgeEnd = spots[CAMP_BRIDGE_START + 1]
+    const valley = (bridgeStart.x + bridgeEnd.x) / 2
+    const trees = DECORATION_MODELS.pine.slice(0, 3)
+    const bank = (spot: IslandSpot, radius: number, ravine: boolean) => {
+      const group = regions[spot.region]
+      if (ravine) campBank(kit, group, spot, radius, valley)
+      else blob(group, spot.x, spot.z, spot.y, radius, theme.grass[spot.region])
+    }
+    spots.forEach((spot, i) => {
+      const group = regions[spot.region], next = spots[i + 1]
+      const ravine = i >= CAMP_BRIDGE_START - 1 && i <= CAMP_BRIDGE_START + 2
+      bank(spot, 2.39 + rand() * 0.48, ravine)
+      if (next && i !== CAMP_BRIDGE_START) {
+        bank({ x: (spot.x + next.x) / 2, z: (spot.z + next.z) / 2, y: Math.min(spot.y, next.y), region: spot.region },
+          2.16, i === CAMP_BRIDGE_START - 1 || i === CAMP_BRIDGE_START + 1)
+      }
+      const angle = Math.atan2(spot.z, spot.x)
+      const grove = spot.region === 1 ? 4 : i === 2 || i === 11 || i === 14 ? 2 : 0
+      for (let k = 0; k < grove; k++) {
+        const bearing = angle + (k - (grove - 1) / 2) * 0.27
+        const dist = 1.04 + rand() * 1.27
+        const x = spot.x + Math.cos(bearing) * dist, z = spot.z + Math.sin(bearing) * dist
+        if (stands.some(stand => Math.hypot(stand.x - x, stand.z - z) < 1.23)) continue
+        if (ravine && Math.abs(x - valley) < 1.32) continue
+        const tree = kit.model(trees[Math.floor(rand() * trees.length)], 1.18 + rand() * 0.75)
+        if (tree) {
+          tree.position.set(x, spot.y, z)
+          tree.rotation.y = rand() * Math.PI * 2
+          group.add(tree)
+        }
+      }
+      if (spot.region === 2) {
+        const rock = kit.model('rock_largeA', i === CAMP_BRIDGE_START || i === CAMP_BRIDGE_START + 1 ? 2.2 : 1.45)
+        if (rock) {
+          rock.position.set(spot.x + Math.cos(angle - 0.2) * 1.45, spot.y - 0.08, spot.z + Math.sin(angle - 0.2) * 1.45)
+          rock.rotation.y = angle
+          group.add(rock)
+        }
+      } else if (i === 1 || i === 3 || i === 15) {
+        const flowers = kit.model('flower_yellowA', 1.45)
+        if (flowers) {
+          flowers.position.set(spot.x + Math.cos(angle) * 1.65, spot.y, spot.z + Math.sin(angle) * 1.65)
+          group.add(flowers)
+        }
+      }
     })
-    const inner = kit.mesh(new THREE.CylinderGeometry(5.6, 5.6, 1.55, 16), kit.mat(theme.grass[0]), false, false); inner.position.set(0, 0.35 - 0.775, 0); regions[0].add(inner)
-    lake = { x: 0, z: 0, y: 0.37, radius: 3.6 } // drawn by the scene with a reflective surface
-    // A sandy shore so the lake reads as water on the island, not a hole through it
-    const shore = kit.mesh(new THREE.RingGeometry(3.55, 4.05, 40), kit.mat(theme.base), false, false)
-    shore.rotation.x = -Math.PI / 2; shore.position.set(0, 0.362, 0); regions[0].add(shore)
-    const lily = kit.model('lily_large', 1.4); if (lily) { lily.position.set(1.4, 0.39, 0.8); regions[0].add(lily) }
-    const final = spots[spots.length - 1], ang = Math.atan2(final.z, final.x)
-    const mountain = kit.mesh(new THREE.ConeGeometry(2.8, 4, 8), kit.mat(0x8c8a76), false, false); mountain.position.set(Math.cos(ang) * 11, 1.6, Math.sin(ang) * 11); regions[3].add(mountain)
-    const snow = kit.mesh(new THREE.ConeGeometry(1, 1.2, 8), kit.mat(0xf4f1e6), false, false); snow.position.set(mountain.position.x, 3.2, mountain.position.z); regions[3].add(snow)
+    kit.at(regions[0], new THREE.CylinderGeometry(5.6, 5.6, 1.55, 16), kit.mat(theme.grass[0]), 0, -0.425, 0, false)
+    lake = campLake(kit, regions[0])
+    campBridge(kit, regions[2], stands[CAMP_BRIDGE_START], stands[CAMP_BRIDGE_START + 1])
+    const peak = spots[spots.length - 1]
+    const outward = Math.atan2(peak.z, peak.x)
+    campLookout(kit, regions[3], peak)
+    cameraAnchors[3] = [{
+      x: peak.x + Math.cos(outward) * 2.62, y: peak.y - 0.55, z: peak.z + Math.sin(outward) * 2.62,
+    }]
     dockAt(regions[0], spots[0])
   } else { // archipelago: a main island with islets around it
-    spots.forEach((p, i) => {
-      blob(regions[p.region], p.x, p.z, p.y, 2.3 + rand() * 0.8, theme.grass[p.region])
-      const n = spots[i + 1]
-      if (n) blob(regions[p.region], (p.x + n.x) / 2, (p.z + n.z) / 2, Math.min(p.y, n.y), 2.3 + rand() * 0.6, theme.grass[p.region])
-      decorate(p, regions[p.region], false)
+    regions.forEach((group, region) => {
+      const plots = spots.filter(spot => spot.region === region)
+      const last = plots[plots.length - 1]
+      const next = spots[spots.indexOf(last) + 1]
+      const transition = next ? [{ x: (last.x + next.x) * 0.5, y: last.y, z: (last.z + next.z) * 0.5, region }] : []
+      group.add(coastalTerrain(kit, [...plots, ...transition], region === 1 ? 2.42 : 2.3, region, true))
+      plots.forEach(spot => decorate(spot, group, false))
     })
-    ;([[-10, 9], [11, 6], [-9.5, -7], [10.5, -3]] as const).forEach(([x, z], k) => {
-      blob(regions[k], x, z, 0.25, 1.4 + rand(), theme.grass[k], 7)
-      const palm = kit.model('tree_palmTall', 1.5) ?? decoration(kit, rand); palm.position.set(x, 0.25, z); regions[k].add(palm)
+    const islets = [[-9.2, 8.7], [10.7, 5.6], [-8.6, -6.9], [9.3, -3.3]] as const
+    islets.forEach(([x, z], region) => {
+      const y = 0.22, group = regions[region]
+      group.add(coastalTerrain(kit, [{ x, y, z, region }], 1.32 + rand() * 0.6, region))
+      const palm = kit.model('tree_palmTall', 1.5) ?? decoration(kit, rand)
+      palm.position.set(x, y, z)
+      group.add(palm)
     })
+    const harbor = kit.mat(0xa67b50)
+    const start = spots[0]
+    const headland = spots[spots.length - 1]
+    const ledge = kit.mat(0xa0a69c)
+    for (const [dx, dz, size] of [[0.13, -1.65, 0.65], [-0.55, -1.52, 0.48], [0.69, -1.47, 0.5]]) {
+      const outcrop = kit.at(regions[3], new THREE.DodecahedronGeometry(size, 0), ledge,
+        headland.x + dx, headland.y - 0.21, headland.z + dz)
+      outcrop.scale.set(0.79, 0.61, 1.28)
+    }
+    kit.at(regions[0], new THREE.BoxGeometry(2, 0.14, 1.27), harbor, start.x, start.y - 0.035, start.z + 1.14)
+    for (const x of [-0.87, 0.87]) kit.at(regions[0], new THREE.CylinderGeometry(0.065, 0.075, 0.63, 7), harbor, start.x + x, start.y + 0.2, start.z + 1.63)
     dockAt(regions[0], spots[0])
   }
 
-  return { root, regions, stages, boat, lake, spots, dispose: () => disposeObject(root) }
+  return { root, regions, stages, cameraAnchors, boat, lake, spots, dispose: () => disposeObject(root) }
 }
 
 // ---- Buildings, one per lesson ----
@@ -238,18 +309,31 @@ function building(kit: Kit, region: number, intro: boolean, variant: number) {
   const add = (geo: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, ry = 0) => { const m = kit.mesh(geo, material); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m }
   const glow = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => { const m = kit.glowMesh(geo, color); m.position.set(x, y, z); g.add(m); return m }
   switch (t.building) {
-    case 'block':
-      if (variant === 0) { add(new THREE.BoxGeometry(0.9, 0.55, 0.9), wall, 0, 0.28, 0); add(new THREE.BoxGeometry(0.6, 0.45, 0.6), roof, 0.1, 0.78, -0.05, 0.3); add(new THREE.BoxGeometry(0.3, 0.3, 0.3), kit.mat(alt), -0.2, 1.15, 0.05) }
-      else if (variant === 1) { add(new THREE.BoxGeometry(0.55, 0.7, 0.55), roof, -0.3, 0.35, 0); add(new THREE.BoxGeometry(0.55, 0.45, 0.55), kit.mat(alt), 0.3, 0.23, 0.1); add(new THREE.BoxGeometry(0.35, 0.35, 0.35), wall, -0.3, 0.88, 0, 0.4) }
-      else [roof, wall, kit.mat(alt)].forEach((m, k) => add(new THREE.BoxGeometry(0.62 - k * 0.1, 0.42, 0.62 - k * 0.1), m, 0, 0.21 + k * 0.42, 0, k * 0.4))
-      break
-    case 'neon': {
-      const edge = (geo: THREE.BufferGeometry, y: number) => { const e = kit.neonEdges(geo, roofColor); e.position.y = y; g.add(e) }
-      if (variant === 0) { const geo = new THREE.BoxGeometry(0.85, 1.1, 0.85); add(geo, wall, 0, 0.55, 0); edge(geo, 0.55); glow(new THREE.PlaneGeometry(0.6, 0.22), roofColor, 0, 0.85, 0.431); glow(new THREE.BoxGeometry(0.35, 0.35, 0.35), roofColor, 0, 1.35, 0).userData.spinY = 0.02 }
-      else if (variant === 1) { const geo = new THREE.BoxGeometry(0.6, 1.2, 0.55); add(geo, wall, 0, 0.6, 0); edge(geo, 0.6); const screen = glow(new THREE.PlaneGeometry(0.46, 0.36), alt, 0, 0.85, 0.28); screen.rotation.x = -0.25; glow(new THREE.BoxGeometry(0.5, 0.08, 0.2), roofColor, 0, 0.55, 0.32) }
-      else { const geo = new THREE.BoxGeometry(1.1, 0.6, 0.8); add(geo, wall, 0, 0.3, 0); edge(geo, 0.3); glow(new THREE.TorusGeometry(0.3, 0.04, 6, 24), alt, 0, 1.0, 0).userData.spinY = 0.03; glow(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 4), roofColor, 0, 0.75, 0) }
+    case 'block': {
+      const plastic = kit.mat(roofColor, { roughness: 0.42 })
+      const insert = kit.mat(alt, { roughness: 0.43 })
+      add(new RoundedBoxGeometry(1, 0.27, 0.83, 1, 0.05), wall, 0, 0.135, 0)
+      const stud = new THREE.CylinderGeometry(0.1, 0.115, 0.08, 12)
+      for (const x of [-0.33, 0, 0.33]) add(stud, wall, x, 0.31, 0.3)
+      if (variant === 0) {
+        add(new RoundedBoxGeometry(0.67, 0.47, 0.48, 1, 0.065), plastic, -0.04, 0.48, -0.08)
+        add(new RoundedBoxGeometry(0.33, 0.26, 0.34, 1, 0.05), insert, 0.05, 0.84, -0.08, 0.22)
+        add(stud, insert, 0.05, 1, -0.08)
+      } else if (variant === 1) {
+        add(new RoundedBoxGeometry(0.39, 0.69, 0.38, 1, 0.065), plastic, -0.24, 0.61, -0.08)
+        add(new RoundedBoxGeometry(0.39, 0.3, 0.38, 1, 0.065), insert, 0.24, 0.42, -0.08)
+        add(stud, plastic, -0.24, 0.99, -0.08)
+        add(stud, insert, 0.24, 0.6, -0.08)
+      } else {
+        add(new RoundedBoxGeometry(0.83, 0.27, 0.48, 1, 0.065), plastic, 0, 0.41, -0.05)
+        add(new RoundedBoxGeometry(0.46, 0.43, 0.38, 1, 0.065), insert, 0, 0.75, -0.05)
+        add(stud, insert, 0, 1, -0.05)
+      }
       break
     }
+    case 'neon':
+      g.add(arcadeMachine(kit, region, variant))
+      break
     case 'tent': {
       const tent = kit.model(variant === 1 ? 'tent_smallClosed' : 'tent_detailedOpen', 1.3)
       if (tent && variant !== 2) { tent.rotation.y = Math.PI; g.add(tent) }
@@ -260,12 +344,13 @@ function building(kit: Kit, region: number, intro: boolean, variant: number) {
       const flame = kit.glowMesh(new THREE.ConeGeometry(0.1, 0.28, 6), 0xffa23a); flame.position.set(0.85, 0.18, 0.5); flame.userData.flicker = true; g.add(flame)
       break
     }
-    case 'tower':
-      if (variant === 0) { add(new THREE.CylinderGeometry(0.32, 0.4, 1.3, 8), wall, 0, 0.65, 0); add(new THREE.ConeGeometry(0.42, 0.8, 8), roof, 0, 1.7, 0); add(new THREE.BoxGeometry(0.14, 0.22, 0.02), win, 0, 0.85, 0.37) }
-      else if (variant === 1) { [-0.28, 0.28].forEach((x, k) => { add(new THREE.CylinderGeometry(0.22, 0.27, 1.0 + k * 0.3, 8), wall, x, 0.5 + k * 0.15, 0); add(new THREE.ConeGeometry(0.3, 0.6, 8), roof, x, 1.3 + k * 0.3, 0) }); add(new THREE.BoxGeometry(0.4, 0.08, 0.1), kit.mat(0xd9b261), 0, 0.85, 0) }
-      else { [roof, kit.mat(alt), kit.mat(0x8a3f6f)].forEach((m, k) => add(new THREE.BoxGeometry(0.85 - k * 0.08, 0.22, 0.6), m, 0, 0.11 + k * 0.22, 0, k * 0.2)); add(new THREE.SphereGeometry(0.28, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), kit.mat(0xd9b261), 0, 0.66, 0) }
-      glow(new THREE.OctahedronGeometry(0.1, 0), 0xf0d28c, 0, variant === 2 ? 1.15 : variant === 1 ? 2.05 : 2.25, 0).userData.spinY = 0.03
+    case 'tower': {
+      const kind = variant === 2 ? 2 : variant === 1 ? 1 : 0
+      const landmark = archiveLandmark(kit, kind)
+      landmark.scale.setScalar(kind === 0 ? 0.51 : 0.65)
+      g.add(landmark)
       break
+    }
     case 'dome':
       if (variant === 0) { add(new THREE.CylinderGeometry(0.55, 0.6, 0.3, 14), wall, 0, 0.15, 0); add(new THREE.SphereGeometry(0.5, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), kit.mat(roofColor, { transparent: true, opacity: 0.75, emissive: roofColor, emissiveIntensity: 0.35 }), 0, 0.3, 0) }
       else if (variant === 1) { add(new THREE.BoxGeometry(0.7, 0.5, 0.6), wall, 0, 0.25, 0); ([-1, 1] as const).forEach(d => { const panel = add(new THREE.BoxGeometry(0.5, 0.03, 0.35), kit.mat(0x2b5f9a, { emissive: 0x1d4a7a, emissiveIntensity: 0.4 }), d * 0.65, 0.55, 0); panel.rotation.z = d * 0.4 }); glow(new THREE.BoxGeometry(0.5, 0.06, 0.02), roofColor, 0, 0.35, 0.31) }
@@ -279,7 +364,7 @@ function building(kit: Kit, region: number, intro: boolean, variant: number) {
       add(new THREE.BoxGeometry(0.2, 0.34, 0.02), kit.mat(0x8a5a3a), -0.2, 0.17, 0.41)
       if (variant === 2) { add(new THREE.BoxGeometry(0.45, 0.4, 0.5), kit.mat(0xe9dcc4), 0.68, 0.2, 0.05); add(new THREE.ConeGeometry(0.4, 0.3, 4), kit.mat(alt), 0.68, 0.55, 0.05, Math.PI / 4) }
   }
-  if (intro) {
+  if (intro && (t.building === 'hut' || t.building === 'tent')) {
     const sign = kit.model('sign', 1.3)
     if (sign) { sign.position.set(-0.8, 0, 0.5); g.add(sign) }
     else { add(new THREE.CylinderGeometry(0.04, 0.04, 0.8, 5), kit.mat(0x8a5a3a), -0.75, 0.4, 0.45); add(new THREE.BoxGeometry(0.5, 0.25, 0.04), kit.mat(t.roofs[0]), -0.75, 0.72, 0.47) }
@@ -287,45 +372,79 @@ function building(kit: Kit, region: number, intro: boolean, variant: number) {
   return g
 }
 
-function finalBuilding(kit: Kit) {
+function finalBuilding(kit: Kit, region: number) {
   const t = kit.theme, g = new THREE.Group()
   const wall = kit.mat(t.wall), roof = kit.mat(t.roofs[3], { glowable: true })
   const add = (geo: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, ry = 0) => { const m = kit.mesh(geo, material); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m }
   const glow = (geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number) => { const m = kit.glowMesh(geo, color); m.position.set(x, y, z); g.add(m); return m }
   switch (t.final) {
-    case 'stack':
-      for (let k = 0; k < 5; k++) add(new THREE.BoxGeometry(0.9 - k * 0.13, 0.5, 0.9 - k * 0.13), kit.mat(t.roofs[k % 4]), 0, 0.25 + k * 0.5, 0, k * 0.35)
-      add(new THREE.BoxGeometry(0.05, 0.8, 0.05), kit.mat(0x111111), 0, 2.9, 0)
-      add(new THREE.BoxGeometry(0.4, 0.25, 0.03), kit.mat(0xff5c8a), 0.22, 3.15, 0)
+    case 'stack': {
+      add(new RoundedBoxGeometry(1.77, 0.19, 1.07, 1, 0.055), kit.mat(t.roofs[1]), 0, 0.095, 0)
+      if (region < 3) {
+        const toy = toyWorkshop(kit, 3)
+        toy.scale.setScalar(0.77)
+        toy.position.y = 0.17
+        g.add(toy)
+      } else {
+        const plastic = kit.mat(0xf6bb4a, { roughness: 0.38 })
+        add(new RoundedBoxGeometry(0.67, 0.24, 0.59, 1, 0.05), plastic, 0, 0.31, 0)
+        add(new THREE.CylinderGeometry(0.17, 0.23, 0.52, 8), plastic, 0, 0.68, 0)
+        add(new THREE.TorusGeometry(0.36, 0.095, 6, 18, Math.PI), plastic, 0, 1.01, 0)
+        add(new THREE.CylinderGeometry(0.135, 0.144, 0.11, 10), wall, 0, 1.18, 0)
+      }
       break
+    }
     case 'castle': {
-      const geo = new THREE.BoxGeometry(1.3, 1, 1.1); add(geo, wall, 0, 0.5, 0)
-      const e = kit.neonEdges(geo, 0xff4fd8); e.position.y = 0.5; g.add(e)
-      ;([[-0.65, -0.55], [0.65, -0.55], [-0.65, 0.55], [0.65, 0.55]] as const).forEach(([x, z]) => { const tg = new THREE.CylinderGeometry(0.2, 0.2, 1.6, 6); add(tg, wall, x, 0.8, z); const te = kit.neonEdges(tg, 0x49e7ff); te.position.set(x, 0.8, z); g.add(te) })
-      glow(new THREE.TorusGeometry(0.35, 0.06, 8, 24), 0xfff49b, 0, 1.6, 0).userData.spinY = 0.02
+      const trim = kit.mat(0x59416e, { metalness: 0.24, roughness: 0.5 })
+      add(new THREE.BoxGeometry(1.82, 0.14, 1.42), trim, 0, 0.07, 0)
+      add(new THREE.BoxGeometry(1.46, 0.91, 1.18), wall, 0, 0.59, 0)
+      add(new THREE.BoxGeometry(1.21, 0.63, 0.89), wall, 0, 1.26, -0.09)
+      add(new THREE.BoxGeometry(0.78, 0.73, 0.25), trim, 0, 0.51, 0.57)
+      glow(new THREE.BoxGeometry(0.46, 0.43, 0.03), 0xe370b7, 0, 0.42, 0.705)
+      glow(new THREE.BoxGeometry(0.65, 0.07, 0.03), 0x69cfe8, 0, 0.82, 0.716)
+      for (const x of [-0.7, 0.7]) {
+        for (const z of [-0.5, 0.5]) {
+          add(new THREE.CylinderGeometry(0.23, 0.29, 1.25, 6), wall, x, 0.7, z)
+          add(new THREE.CylinderGeometry(0.27, 0.26, 0.15, 6), trim, x, 1.37, z)
+          glow(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 6), 0x69cfe8, x, 1.46, z)
+        }
+      }
+      glow(new THREE.TorusGeometry(0.35, 0.055, 8, 24), 0xffd886, 0, 1.99, -0.03).userData.spinY = 0.02
       break
     }
     case 'summit': {
-      add(new THREE.DodecahedronGeometry(0.9, 0), kit.mat(0x8c8a76), 0, 0.4, 0).scale.y = 1.2
-      add(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 5), kit.mat(0x4b5d3d), 0, 1.9, 0)
-      add(new THREE.BoxGeometry(0.5, 0.3, 0.03), kit.mat(0xe3ad48), 0.27, 2.3, 0).userData.wave = true
+      const stone = kit.mat(0x8c8a76)
+      add(new THREE.DodecahedronGeometry(0.52, 0), stone, 0, 0.31, 0).scale.y = 0.67
+      add(new THREE.DodecahedronGeometry(0.34, 0), stone, -0.07, 0.62, -0.05).scale.y = 0.58
+      add(new THREE.CylinderGeometry(0.035, 0.045, 1.42, 7), kit.mat(0x745432), 0, 0.92, 0)
+      add(new THREE.BoxGeometry(0.69, 0.35, 0.031), kit.mat(0xe3ad48), 0.33, 1.43, 0).userData.wave = true
       const fire = kit.model('campfire_stones', 1.2); if (fire) { fire.position.set(0.9, 0, 0.6); g.add(fire) }
       glow(new THREE.ConeGeometry(0.14, 0.35, 6), 0xffa23a, 0.9, 0.22, 0.6).userData.flicker = true
       break
     }
-    case 'spire':
-      add(new THREE.CylinderGeometry(0.45, 0.6, 2.4, 8), wall, 0, 1.2, 0)
-      add(new THREE.ConeGeometry(0.6, 1.1, 8), roof, 0, 2.95, 0)
-      glow(new THREE.SphereGeometry(0.22, 16, 12), 0xf0d28c, 0, 3.9, 0).userData.float = 1
-      glow(new THREE.TorusGeometry(0.45, 0.03, 6, 32), 0xd9b261, 0, 3.9, 0).userData.spinY = 0.02
+    case 'spire': {
+      const hall = archiveLandmark(kit, 3, true)
+      hall.scale.setScalar(1.22)
+      g.add(hall)
       break
-    case 'rocket':
-      add(new THREE.CylinderGeometry(0.8, 0.9, 0.15, 12), kit.mat(0x203845), 0, 0.07, 0)
-      add(new THREE.CylinderGeometry(0.28, 0.32, 1.8, 12), wall, 0, 1.05, 0)
-      add(new THREE.ConeGeometry(0.28, 0.6, 12), kit.mat(0xff7a59), 0, 2.25, 0)
-      for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; add(new THREE.BoxGeometry(0.04, 0.45, 0.35), kit.mat(0x5ce0ff), Math.cos(a) * 0.32, 0.35, Math.sin(a) * 0.32, -a) }
-      { const flame = glow(new THREE.ConeGeometry(0.22, 0.5, 10), 0x5ce0ff, 0, 0, 0); flame.rotation.x = Math.PI; flame.userData.flicker = true }
+    }
+    case 'rocket': {
+      const pad = kit.mat(0x293d51)
+      const red = kit.mat(0xe5764c)
+      const foil = kit.mat(0xc8d9e4, { roughness: 0.42, metalness: 0.32 })
+      add(new THREE.CylinderGeometry(0.96, 1.04, 0.18, 12), pad, 0, 0.09, 0)
+      add(new THREE.CylinderGeometry(0.26, 0.37, 1.46, 14), wall, 0, 1.02, 0)
+      add(new THREE.CylinderGeometry(0.3, 0.33, 0.17, 14), foil, 0, 0.98, 0)
+      add(new THREE.ConeGeometry(0.26, 0.72, 14), red, 0, 2.1, 0)
+      add(new THREE.CylinderGeometry(0.34, 0.25, 0.26, 12), pad, 0, 0.26, 0)
+      for (let k = 0; k < 3; k++) {
+        const angle = k * Math.PI * 2 / 3
+        const fin = add(new THREE.BoxGeometry(0.43, 0.29, 0.095), red, Math.cos(angle) * 0.36, 0.52, Math.sin(angle) * 0.36, -angle)
+        fin.rotation.z = 0.32
+      }
+      add(new THREE.SphereGeometry(0.12, 10, 8), kit.mat(0x54b3cf, { emissive: 0x376486, emissiveIntensity: 0.28 }), 0, 1.43, 0.255)
       break
+    }
     default: { // lighthouse
       for (let k = 0; k < 4; k++) add(new THREE.CylinderGeometry(0.42 - k * 0.05, 0.47 - k * 0.05, 0.6, 8), k % 2 ? kit.mat(0xd8664a) : wall, 0, 0.3 + k * 0.6, 0)
       glow(new THREE.CylinderGeometry(0.3, 0.3, 0.4, 8), 0xffd77a, 0, 2.6, 0)
@@ -341,12 +460,16 @@ function finalBuilding(kit: Kit) {
 function construction(kit: Kit) {
   const t = kit.theme, g = new THREE.Group()
   const pad = kit.mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.08, 10), kit.mat(t.path)); pad.position.y = 0.04; g.add(pad)
-  const frame = t.glow ? new THREE.MeshBasicMaterial({ color: t.ring, toneMapped: false }) : kit.mat(0xa8744a)
+  const frame = t.glow ? new THREE.MeshBasicMaterial({ color: t.ring, toneMapped: false }) : kit.mat(t.outline !== undefined ? t.roofs[0] : 0xa8744a)
   ;([[-0.35, -0.3], [0.35, -0.3], [-0.35, 0.3], [0.35, 0.3]] as const).forEach(([x, z]) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.8, 0.07), frame); p.position.set(x, 0.44, z); p.castShadow = true; g.add(p) })
   const beam = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.07, 0.07), frame); beam.position.y = 0.82; g.add(beam)
-  const logs = kit.model('log_stack', 0.9)
-  if (logs && !t.glow) { logs.position.set(0.6, 0, 0.45); g.add(logs) }
-  else { const crate = kit.mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), kit.mat(t.roofs[1], { glowable: true })); crate.position.set(0.55, 0.14, 0.45); g.add(crate) }
+  const logs = t.glow || t.building === 'block' ? null : kit.model('log_stack', 0.9)
+  if (logs) { logs.position.set(0.6, 0, 0.45); g.add(logs) }
+  else if (t.building === 'block') {
+    const plastic = kit.mat(t.roofs[1], { roughness: 0.43 })
+    kit.at(g, new RoundedBoxGeometry(0.4, 0.26, 0.3, 1, 0.04), plastic, 0.61, 0.13, 0.5)
+    for (const x of [0.52, 0.7]) kit.at(g, new THREE.CylinderGeometry(0.056, 0.063, 0.065, 10), plastic, x, 0.28, 0.5)
+  } else { const crate = kit.mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), kit.mat(t.roofs[1], { glowable: true })); crate.position.set(0.55, 0.14, 0.45); g.add(crate) }
   return g
 }
 
@@ -370,31 +493,44 @@ export interface IslandRoute {
 export function buildRoute(theme: IslandTheme, spots: IslandSpot[], stops: IslandRouteStop[], models: IslandModels): IslandRoute {
   const kit = new Kit(theme, models)
   const root = new THREE.Group()
-  const doneStone = kit.mat(theme.pathDone, { glowable: true }), todoStone = kit.mat(theme.path)
+  const doneStone = kit.mat(theme.pathDone, { glowable: theme.building !== 'neon' }), todoStone = kit.mat(theme.path)
   for (let i = 0; i < stops.length - 1; i++) {
     const a = spots[i], b = spots[i + 1]
+    const material = stops[i].status === 'done' ? doneStone : todoStone
+    if (theme.building === 'tent' && i === CAMP_BRIDGE_START) continue
+    const onCoastalSlope = theme.building === 'hut' && a.region === b.region
+    const onLevelTrail = theme.building === 'tent' && a.y === b.y
+    if (onCoastalSlope || onLevelTrail) {
+      kit.at(root, trailSurface(a, b, 0.39), material, 0, 0, 0, false)
+      continue
+    }
     for (let k = 1; k < 5; k++) {
       const t = k / 5
-      const geo = theme.outline !== undefined ? new THREE.BoxGeometry(0.36, 0.08, 0.36) : new THREE.CylinderGeometry(0.22, 0.24, 0.08, 7)
-      const stone = kit.mesh(geo, stops[i].status === 'done' ? doneStone : todoStone, false, false)
+      const geo = theme.building === 'dome' ? new THREE.BoxGeometry(0.16, 0.045, 0.25)
+        : theme.outline !== undefined ? new THREE.BoxGeometry(0.36, 0.08, 0.36) : new THREE.CylinderGeometry(0.22, 0.24, 0.08, 7)
+      const stone = kit.mesh(geo, material, false, false)
       stone.position.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t + 0.04, a.z + (b.z - a.z) * t)
-      stone.rotation.y = t * 3
+      stone.rotation.y = theme.building === 'dome' ? Math.atan2(b.x - a.x, b.z - a.z) : t * 3
       root.add(stone)
     }
   }
   const labels = stops.map((stop, i) => {
     const spot = spots[i]
     const site = stop.status === 'done'
-      ? stop.final ? finalBuilding(kit) : building(kit, spot.region, stop.intro, i % 3)
+      ? stop.final ? finalBuilding(kit, spot.region) : building(kit, spot.region, stop.intro, i % 3)
       : stop.status === 'current' ? construction(kit) : lockedPlot(kit)
     site.position.set(spot.x, spot.y, spot.z)
     site.rotation.y = Math.atan2(-spot.x, 12 - spot.z) * 0.6
     site.userData.lessonIndex = i
+    // Fit the final marker to the sculpture that is actually displayed.
+    let lift = stop.status === 'done' ? 2.5 : 1.4
+    if (stop.final && stop.status === 'done') {
+      lift = theme.final === 'rocket' ? 4.3 : Math.max(2.2, new THREE.Box3().setFromObject(site).max.y - spot.y + 0.34)
+    }
     // A generous invisible target so a tap anywhere near the plot selects it
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 2.6, 8), new THREE.MeshBasicMaterial({ visible: false }))
     hit.position.y = 1.2; hit.userData.lessonIndex = i; site.add(hit)
     root.add(site)
-    const lift = stop.status === 'done' ? (stop.final ? 4.3 : 2.5) : 1.4
     return new THREE.Vector3(spot.x, spot.y + lift, spot.z)
   })
   return { root, labels, dispose: () => disposeObject(root) }
@@ -423,13 +559,19 @@ const SHOAL_Y = -0.1
 
 /** Frees GPU memory; shared model geometry is left alone (it belongs to the loader cache). */
 export function disposeObject(object: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>()
+  const materials = new Set<THREE.Material>()
   object.traverse(o => {
-    if (o.userData.shared) return
     const mesh = o as THREE.Mesh
-    if (mesh.geometry && !isModelGeometry(mesh)) mesh.geometry.dispose()
-    const material = mesh.material
-    if (material && !isModelGeometry(mesh)) (Array.isArray(material) ? material : [material]).forEach(m => m.dispose())
+    if (o.userData.shared || isModelGeometry(mesh)) return
+    if (mesh.geometry) geometries.add(mesh.geometry)
+    if (mesh.material) {
+      const owned = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      owned.forEach(material => materials.add(material))
+    }
   })
+  geometries.forEach(geometry => geometry.dispose())
+  materials.forEach(material => material.dispose())
 }
 function isModelGeometry(mesh: THREE.Mesh) {
   return !!mesh.geometry?.userData?.fromModel

@@ -34,9 +34,10 @@ const normalize = (a: Vec) => { const l = Math.hypot(a.x, a.y, a.z); return { x:
  * Frames the part of the island the student's route has opened, so it fills the view:
  * a two-region island is shown close up, and the camera pulls back as regions open.
  */
-export function frameOpenIsland(spots: IslandSpot[], stopCount: number, aspect: number, fovDegrees: number, badgeHeights: number[] = []): IslandFrame {
+export function frameOpenIsland(spots: IslandSpot[], stopCount: number, aspect: number, fovDegrees: number, badgeHeights: number[] = [], anchors: readonly Vec[] = []): IslandFrame {
   const open = spots.slice(0, Math.max(1, Math.min(stopCount, spots.length)))
-  const xs = open.map(s => s.x), zs = open.map(s => s.z), ys = open.map(s => s.y)
+  const visible = [...open, ...anchors]
+  const xs = visible.map(s => s.x), zs = visible.map(s => s.z), ys = visible.map(s => s.y)
   const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
   const center = { x: (minX + maxX) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, z: (minZ + maxZ) / 2 }
   // Exact fit: for each point that must show (the land around every open stop, at ground level
@@ -48,12 +49,18 @@ export function frameOpenIsland(spots: IslandSpot[], stopCount: number, aspect: 
   const tanV = Math.tan((fovDegrees * Math.PI) / 360) * FRAME_FILL
   const tanH = Math.tan((fovDegrees * Math.PI) / 360) * Math.max(aspect, 0.1) * FRAME_FILL
   let distance = MIN_DISTANCE
-  open.forEach((s, i) => { for (const [dx, dz] of AROUND) for (const lift of [0, badgeHeights[i] ?? BADGE_HEIGHT]) {
-    const v = { x: s.x + dx - center.x, y: s.y + lift - center.y, z: s.z + dz - center.z }
-    // Depth in front of the camera is distance - v·VIEW_DIRECTION; the point fits when its offset
-    // across (or up) is within that depth times the half-angle's tangent
-    const back = dot(v, VIEW_DIRECTION)
-    distance = Math.max(distance, Math.abs(dot(v, right)) / tanH + back, Math.abs(dot(v, up)) / tanV + back)
-  } })
+  const fit = (x: number, y: number, z: number) => {
+    const offset = { x: x - center.x, y: y - center.y, z: z - center.z }
+    // The projected point fits when its offset is within its depth times the half-angle tangent.
+    const back = dot(offset, VIEW_DIRECTION)
+    distance = Math.max(distance, Math.abs(dot(offset, right)) / tanH + back, Math.abs(dot(offset, up)) / tanV + back)
+  }
+  open.forEach((s, i) => {
+    for (const [dx, dz] of AROUND) {
+      fit(s.x + dx, s.y, s.z + dz)
+      fit(s.x + dx, s.y + (badgeHeights[i] ?? BADGE_HEIGHT), s.z + dz)
+    }
+  })
+  anchors.forEach(point => fit(point.x, point.y, point.z))
   return { center, distance }
 }

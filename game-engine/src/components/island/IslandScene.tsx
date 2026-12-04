@@ -62,9 +62,9 @@ function Sea({ template, reduceMotion }: { template: GameVisualTemplate; reduceM
   const base = useMemo(() => Float32Array.from(geometry.attributes.position.array), [geometry])
   useEffect(() => () => geometry.dispose(), [geometry])
   useFrame(({ clock }) => {
-    if (reduceMotion || theme.sea === 'void') return
-    const t = clock.elapsedTime, p = geometry.attributes.position.array as Float32Array, amp = theme.sea === 'grid' ? 0.05 : 1
-    for (let k = 0; k < p.length; k += 3) p[k + 1] = base[k + 1] + (Math.sin(p[k] * 0.35 + t * 0.9) * 0.12 + Math.cos(p[k + 2] * 0.3 + t * 0.7) * 0.1) * amp
+    if (reduceMotion || theme.sea !== 'water' || template === 'neo-brutal') return
+    const t = clock.elapsedTime, p = geometry.attributes.position.array as Float32Array
+    for (let k = 0; k < p.length; k += 3) p[k + 1] = base[k + 1] + Math.sin(p[k] * 0.35 + t * 0.9) * 0.12 + Math.cos(p[k + 2] * 0.3 + t * 0.7) * 0.1
     geometry.attributes.position.needsUpdate = true
     geometry.computeVertexNormals()
   })
@@ -73,7 +73,7 @@ function Sea({ template, reduceMotion }: { template: GameVisualTemplate; reduceM
     <mesh geometry={geometry} position={[0, -0.35, 0]} receiveShadow>
       <meshStandardMaterial color={theme.seaColor} flatShading roughness={0.6} metalness={0.05} />
     </mesh>
-    {theme.sea === 'grid' && <gridHelper args={[160, 80, 0xff4fd8, 0x49e7ff]} position={[0, -0.2, 0]} material-transparent material-opacity={0.35} />}
+    {theme.sea === 'grid' && <gridHelper args={[120, 60, 0x526797, 0x3c537d]} position={[0, -0.3, 0]} material-transparent material-opacity={0.23} />}
   </>
 }
 
@@ -176,9 +176,21 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
   const camera = useThree(state => state.camera)
   const scene = useThree(state => state.scene)
   const aspect = useThree(state => state.size.width / Math.max(1, state.size.height))
-  // Each badge's real height, plus the lift it gets while the player stands at its stop
-  const badgeHeights = useMemo(() => route.labels.map((label, i) => label.y - land.spots[i].y + PLAYER_HEIGHT * 0.75), [route, land])
-  const framing = useMemo(() => frameOpenIsland(land.spots, stops.length, aspect, CAMERA_FOV, badgeHeights), [land, stops.length, aspect, badgeHeights])
+  // Raise a badge just enough to clear the avatar when it stands there.
+  const raisedLabels = useMemo(() => route.labels.map((label, i) => {
+    const summit = layout === 'lake' && stops[i].final && stops[i].status === 'done'
+    const clearance = summit ? 1.3 : 0.55
+    const y = layout === 'station'
+      ? label.y + PLAYER_HEIGHT * 0.75
+      : Math.max(label.y, land.spots[i].y + PLAYER_HEIGHT + clearance)
+    return new THREE.Vector3(label.x, y, label.z)
+  }), [route, land, layout, stops])
+  const badgeHeights = useMemo(() => raisedLabels.map((label, i) => label.y - land.spots[i].y), [raisedLabels, land])
+  const framing = useMemo(() => {
+    const visible = regionsInUse(stops.length)
+    const anchors = aspect >= 1 || stops.length <= 5 ? land.cameraAnchors.filter((_, region) => visible[region]).flat() : []
+    return frameOpenIsland(land.spots, stops.length, aspect, CAMERA_FOV, badgeHeights, anchors)
+  }, [land, stops.length, aspect, badgeHeights])
   useEffect(() => {
     const { center, distance } = framing
     camera.position.set(center.x + VIEW_DIRECTION.x * distance, center.y + VIEW_DIRECTION.y * distance, center.z + VIEW_DIRECTION.z * distance)
@@ -222,7 +234,7 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     animateIsland(land.root, t)
     animateIsland(route.root, t)
     if (land.boat) { land.boat.position.y = -0.25 + Math.sin(t * 1.3) * 0.06; land.boat.rotation.z = Math.sin(t * 1.1) * 0.05 }
-    if (layout === 'floaters' || layout === 'station') land.regions.forEach((group, r) => { group.position.y = Math.sin(t * 0.6 + r) * 0.08 })
+    if (layout === 'floaters') land.regions.forEach((group, r) => { group.position.y = Math.sin(t * 0.6 + r) * 0.08 })
     if (ring.current) {
       const material = ring.current.material as THREE.MeshBasicMaterial
       material.opacity = 0.55 + Math.sin(t * 3) * 0.3
@@ -245,17 +257,33 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     <color attach="background" args={[theme.sky]} />
     <fog attach="fog" args={[theme.sky, 40, 90]} />
     <hemisphereLight args={[theme.hemi[0], theme.hemi[1], theme.hemi[2]]} />
-    <directionalLight castShadow position={[12, 22, 10]} intensity={theme.sun} shadow-mapSize={[1024, 1024]}
+    <directionalLight castShadow position={[12, 22, 10]} color={theme.sunColor ?? 0xffffff} intensity={theme.sun}
+      shadow-mapSize={[1024, 1024]} shadow-normalBias={0.032} shadow-bias={-0.00015}
       shadow-camera-left={-18} shadow-camera-right={18} shadow-camera-top={18} shadow-camera-bottom={-18} />
+    {theme.fill && <directionalLight position={[-12, 8, -9]} color={theme.fill[0]} intensity={theme.fill[1]} />}
     <Sea template={template} reduceMotion={reduceMotion} />
-    {theme.skyTop !== undefined && <SkyDome top={theme.skyTop} bottom={theme.sky} />}
+    {theme.skyTop !== undefined && <SkyDome top={theme.skyTop} horizon={theme.sky} floor={theme.skyFloor} />}
     {theme.stars && <Stars radius={70} depth={30} count={1500} factor={3} saturation={0} fade speed={reduceMotion ? 0 : 0.5} />}
-    {template === 'arcane-archive' && <Sparkles count={70} scale={[30, 8, 30]} position={[0, 3, -1]} size={3} speed={reduceMotion ? 0 : 0.3} color="#f0d28c" />}
+    {template === 'orbital-lab' && <group position={[-12, -8, -48]} rotation={[0.16, 0.37, -0.18]}>
+      <mesh>
+        <sphereGeometry args={[6.2, 16, 10]} />
+        <meshStandardMaterial color="#586a94" roughness={0.92} flatShading />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[7.35, 10.5, 48]} />
+        <meshBasicMaterial color="#8293bc" side={THREE.DoubleSide} transparent opacity={0.35} depthWrite={false} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[10.62, 10.92, 48]} />
+        <meshBasicMaterial color="#8293bc" side={THREE.DoubleSide} transparent opacity={0.18} depthWrite={false} />
+      </mesh>
+    </group>}
+    {template === 'arcane-archive' && <Sparkles count={38} scale={[30, 8, 30]} position={[0, 3, -1]} size={2} speed={reduceMotion ? 0 : 0.3} color="#f0d28c" />}
     <primitive object={land.root} />
-    {land.lake && <mesh rotation-x={-Math.PI / 2} position={[land.lake.x, land.lake.y, land.lake.z]}>
-      <circleGeometry args={[land.lake.radius, 40]} />
+    {land.lake && <mesh rotation-x={-Math.PI / 2} position-y={land.lake.y}>
+      <shapeGeometry args={[land.lake.shape]} />
       {richEffects
-        ? <MeshReflectorMaterial color={hex(theme.lake ?? 0x74c6cc)} blur={[200, 80]} resolution={512} mixBlur={1} mixStrength={0.4} roughness={0.5} depthScale={0.4} minDepthThreshold={0.4} maxDepthThreshold={1.2} metalness={0.05} mirror={0.3} />
+        ? <MeshReflectorMaterial color={hex(theme.lake ?? 0x74c6cc)} blur={[200, 80]} resolution={512} mixBlur={1} mixStrength={0.58} roughness={0.43} depthScale={0.4} minDepthThreshold={0.4} maxDepthThreshold={1.2} metalness={0.05} mirror={0.3} />
         : <meshStandardMaterial color={hex(theme.lake ?? 0x74c6cc)} roughness={0.3} />}
     </mesh>}
     <primitive object={route.root} onClick={pick} />
@@ -268,13 +296,13 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     </>}
     <primitive object={player.root} />
     {celebrate !== null && !reduceMotion && land.spots[celebrate] && <Confetti at={land.spots[celebrate]} colors={confettiColors} startedAt={celebratedAt} />}
-    {route.labels.map((position, i) => <Html key={i} position={i === walkTo ? [position.x, position.y + PLAYER_HEIGHT * 0.75, position.z] : position} center zIndexRange={[30, 0]}>
+    {route.labels.map((position, i) => <Html key={i} position={i === walkTo ? raisedLabels[i] : position} center zIndexRange={[30, 0]}>
       <button type="button" ref={el => { badges.current[i] = el }} tabIndex={i === selected ? 0 : -1}
         className={`island-badge is-${stops[i].status}${stops[i].final ? ' is-final' : ''}${i === selected ? ' is-selected' : ''}${arrived && i === celebrate ? ' is-unlocked' : ''}`}
         aria-label={stops[i].ariaLabel} aria-pressed={i === selected} onClick={() => onSelect(i)} onKeyDown={event => onBadgeKey(event, i)}>{stops[i].intro ? <Flag size={14} strokeWidth={2.5} aria-hidden="true" /> : stops[i].label}</button>
     </Html>)}
     {richEffects && theme.glow && <EffectComposer>
-      <Bloom mipmapBlur luminanceThreshold={0.75} intensity={0.9} />
+      <Bloom mipmapBlur luminanceThreshold={0.82} intensity={0.64} />
     </EffectComposer>}
   </>
 }
@@ -300,18 +328,21 @@ function usePlayerWalk(layout: IslandLayout, spots: IslandSpot[], target: number
 }
 
 /** A large sphere seen from inside, coloured from `top` overhead down to `bottom` at the horizon. */
-function SkyDome({ top, bottom }: { top: number; bottom: number }) {
+function SkyDome({ top, horizon, floor }: { top: number; horizon: number; floor?: number }) {
   const geometry = useMemo(() => {
     const geo = new THREE.SphereGeometry(SKY_RADIUS, 32, 16)
-    const low = new THREE.Color(bottom), high = new THREE.Color(top), c = new THREE.Color(), colors: number[] = []
+    const low = new THREE.Color(horizon), high = new THREE.Color(top), nadir = new THREE.Color(floor ?? horizon)
+    const c = new THREE.Color(), colors: number[] = []
     const pos = geo.attributes.position
     for (let k = 0; k < pos.count; k++) {
-      c.copy(low).lerp(high, THREE.MathUtils.smoothstep(pos.getY(k) / SKY_RADIUS, -0.05, 0.6))
+      const altitude = pos.getY(k) / SKY_RADIUS
+      c.copy(low).lerp(high, THREE.MathUtils.smoothstep(altitude, -0.05, 0.6))
+      c.lerp(nadir, THREE.MathUtils.smoothstep(-altitude, 0.04, 0.72))
       colors.push(c.r, c.g, c.b)
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
     return geo
-  }, [top, bottom])
+  }, [top, horizon, floor])
   useEffect(() => () => geometry.dispose(), [geometry])
   return <mesh geometry={geometry}><meshBasicMaterial vertexColors side={THREE.BackSide} fog={false} depthWrite={false} /></mesh>
 }

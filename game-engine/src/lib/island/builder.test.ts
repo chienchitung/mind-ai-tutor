@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import type { GameVisualTemplate } from '../../types/game'
-import { LAYOUT_FOR_TEMPLATE } from './layout'
+import { CAMP_BRIDGE_START, LAYOUT_FOR_TEMPLATE } from './layout'
 import { ISLAND_THEMES } from './themes'
+import { planWalk, sampleWalk, standPoint, type Point } from './walker'
 import { buildLand, buildRoute, markShared, type IslandRouteStop } from './builder'
 
 const templates: GameVisualTemplate[] = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab']
@@ -58,15 +59,62 @@ describe('island readability', () => {
   const isShoal = (m: THREE.Mesh) => (m.material as THREE.MeshBasicMaterial).vertexColors === true
 
   it('rings the coasts with shallow water above the waves where the template has shallows', () => {
-    for (const template of ['discovery', 'forest-camp'] as const) {
-      const shoals = rings(buildLand(ISLAND_THEMES[template], LAYOUT_FOR_TEMPLATE[template], {}).root, isShoal)
-      expect(shoals.length).toBeGreaterThan(5)
-      // The sea sits at -0.35 and its waves rise about 0.22; the shoal must stay above them
-      shoals.forEach(s => expect(s.position.y).toBeGreaterThan(-0.35 + 0.22))
+    for (const template of templates) {
+      const land = buildLand(ISLAND_THEMES[template], LAYOUT_FOR_TEMPLATE[template], {})
+      land.root.updateMatrixWorld(true)
+      const heights: number[] = []
+      const vertex = new THREE.Vector3()
+      land.root.traverse(object => {
+        if (!(object instanceof THREE.Mesh) || !isShoal(object)) return
+        vertex.fromBufferAttribute(object.geometry.attributes.position, 0).applyMatrix4(object.matrixWorld)
+        heights.push(vertex.y)
+      })
+      if (template === 'discovery' || template === 'forest-camp') {
+        expect(heights.length, template).toBeGreaterThan(5)
+        // The sea sits at -0.35 and its waves rise about 0.22.
+        heights.forEach(height => expect(height).toBeGreaterThan(-0.35 + 0.22))
+      } else {
+        expect(heights, template).toHaveLength(0)
+      }
+      land.dispose()
     }
-    for (const template of ['neo-brutal', 'arcade', 'arcane-archive', 'orbital-lab'] as const) {
-      expect(rings(buildLand(ISLAND_THEMES[template], LAYOUT_FOR_TEMPLATE[template], {}).root, isShoal)).toHaveLength(0)
+  })
+
+  const down = new THREE.Vector3(0, -1, 0)
+  const hasGround = (ground: THREE.Object3D, point: Point) => {
+    const origin = new THREE.Vector3(point.x, point.y + 0.04, point.z)
+    return new THREE.Raycaster(origin, down, 0, 0.075).intersectObject(ground, true).length > 0
+  }
+
+  it.each(templates)('supports every %s stop and the player stance beside it', template => {
+    const layout = LAYOUT_FOR_TEMPLATE[template]
+    const land = buildLand(ISLAND_THEMES[template], layout, {})
+    land.root.updateMatrixWorld(true)
+    for (const spot of land.spots) {
+      for (const point of [spot, standPoint(spot, layout)]) {
+        expect(hasGround(land.regions[spot.region], point), JSON.stringify(point)).toBe(true)
+      }
     }
+    land.dispose()
+  })
+
+  it.each([
+    ['forest-camp', CAMP_BRIDGE_START, CAMP_BRIDGE_START + 1],
+    ['arcane-archive', 9, 12],
+    ['discovery', 5, 8],
+    ['arcade', 13, 16],
+  ] as const)('supports the %s walking route across its connected platforms', (template, start, end) => {
+    const layout = LAYOUT_FOR_TEMPLATE[template]
+    const land = buildLand(ISLAND_THEMES[template], layout, {})
+    land.root.updateMatrixWorld(true)
+    const from = standPoint(land.spots[start], layout)
+    const walk = planWalk(layout, land.spots, from, start, start + 1, end)
+    expect(walk.hops).not.toContain(true)
+    for (let i = 0; i <= 30; i++) {
+      const { position } = sampleWalk(walk, walk.total * i / 30)
+      expect(hasGround(land.root, position), JSON.stringify(position)).toBe(true)
+    }
+    land.dispose()
   })
 
   it('gives every arcade stage a glowing rim', () => {

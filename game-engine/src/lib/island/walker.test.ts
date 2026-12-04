@@ -3,7 +3,7 @@ import { REGION_CENTERS, islandSpots } from './layout'
 import { HEX_STAGE_RADIUS, planWalk, redirectWalk, sampleWalk, standPoint, walkPath } from './walker'
 
 const spots = islandSpots('archipelago')
-const at = (i: number) => standPoint(spots[i])
+const at = (i: number) => standPoint(spots[i], 'archipelago')
 
 describe('island player walk', () => {
   it('passes every stop in between, in either direction', () => {
