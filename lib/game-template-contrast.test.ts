@@ -26,14 +26,14 @@ describe('game visual-template reading contrast', () => {
     ['Orbital lesson body', '#23465e', '#fbfeff'],
     ['Orbital heading', '#155e88', '#fbfeff'],
     ['Orbital hero copy', '#3f687f', '#f7fdff'],
-    ['City District lesson body', '#263f36', '#fffdf6'],
-    ['City District muted text', '#54665c', '#fffdf6'],
-    ['City District hero title', '#fff7e7', '#3a6050'],
-    ['City District hero detail', '#e2eadd', '#3a6050'],
-    ['Story Gallery lesson body', '#4b352b', '#fffcf5'],
-    ['Story Gallery muted text', '#6b584b', '#fffcf5'],
-    ['Story Gallery hero title', '#4d3227', '#ebd7c0'],
-    ['Story Gallery hero detail', '#654d3e', '#ebd7c0'],
+    ['City District lesson body', '#122e45', '#fbfdff'],
+    ['City District muted text', '#425d71', '#e2f1f8'],
+    ['City District hero title', '#f4fbff', '#21678e'],
+    ['City District hero detail', '#cde9f9', '#21678e'],
+    ['Story Gallery lesson body', '#472a2d', '#fffaf0'],
+    ['Story Gallery muted text', '#6c504a', '#f2e5d3'],
+    ['Story Gallery hero title', '#fff5e5', '#743b44'],
+    ['Story Gallery hero detail', '#efd5b7', '#743b44'],
   ])('%s meets WCAG AA for normal text', (_, foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });

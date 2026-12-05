@@ -1,4 +1,4 @@
-import type { IslandSpot } from './layout'
+import type { IslandLayout, IslandSpot } from './layout'
 
 export interface IslandFrame {
   /** Where the camera looks: the middle of the island's open part. */
@@ -6,13 +6,6 @@ export interface IslandFrame {
   /** How far back the camera sits along its viewing direction. */
   distance: number
 }
-
-/** The camera's fixed viewing direction (from the island toward the camera), unit length. */
-export const VIEW_DIRECTION = (() => {
-  const [x, y, z] = [11, 13.5, 17.5]
-  const length = Math.hypot(x, y, z)
-  return { x: x / length, y: y / length, z: z / length }
-})()
 
 export const MIN_DISTANCE = 8
 /** How far the student may zoom out by hand; the framing itself goes further when a narrow view needs it. */
@@ -30,11 +23,22 @@ const dot = (a: Vec, b: Vec) => a.x * b.x + a.y * b.y + a.z * b.z
 const cross = (a: Vec, b: Vec) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x })
 const normalize = (a: Vec) => { const l = Math.hypot(a.x, a.y, a.z); return { x: a.x / l, y: a.y / l, z: a.z / l } }
 
+const DEFAULT_DIRECTION = normalize({ x: 11, y: 13.5, z: 17.5 })
+const STREET_DIRECTION = normalize({ x: 10, y: 22, z: 14 })
+const GALLERY_DIRECTION = normalize({ x: -9, y: 14, z: 22 })
+
+/** A high view shows the street network, while the gallery is seen from its open front. */
+export function islandViewDirection(layout?: IslandLayout): Vec {
+  if (layout === 'streets') return STREET_DIRECTION
+  if (layout === 'exhibits') return GALLERY_DIRECTION
+  return DEFAULT_DIRECTION
+}
+
 /**
  * Frames the part of the island the student's route has opened, so it fills the view:
  * a two-region island is shown close up, and the camera pulls back as regions open.
  */
-export function frameOpenIsland(spots: IslandSpot[], stopCount: number, aspect: number, fovDegrees: number, badgeHeights: number[] = [], anchors: readonly Vec[] = []): IslandFrame {
+export function frameOpenIsland(spots: IslandSpot[], stopCount: number, aspect: number, fovDegrees: number, badgeHeights: number[] = [], anchors: readonly Vec[] = [], direction = DEFAULT_DIRECTION): IslandFrame {
   const open = spots.slice(0, Math.max(1, Math.min(stopCount, spots.length)))
   const visible = [...open, ...anchors]
   const xs = visible.map(s => s.x), zs = visible.map(s => s.z), ys = visible.map(s => s.y)
@@ -43,7 +47,7 @@ export function frameOpenIsland(spots: IslandSpot[], stopCount: number, aspect: 
   // Exact fit: for each point that must show (the land around every open stop, at ground level
   // and at badge height) find how far back the camera has to be for it to land inside the frame
   // edge, and take the furthest. The camera looks at `center` along a fixed direction.
-  const forward = { x: -VIEW_DIRECTION.x, y: -VIEW_DIRECTION.y, z: -VIEW_DIRECTION.z }
+  const forward = { x: -direction.x, y: -direction.y, z: -direction.z }
   const right = normalize(cross(forward, { x: 0, y: 1, z: 0 }))
   const up = cross(right, forward)
   const tanV = Math.tan((fovDegrees * Math.PI) / 360) * FRAME_FILL
@@ -52,7 +56,7 @@ export function frameOpenIsland(spots: IslandSpot[], stopCount: number, aspect: 
   const fit = (x: number, y: number, z: number) => {
     const offset = { x: x - center.x, y: y - center.y, z: z - center.z }
     // The projected point fits when its offset is within its depth times the half-angle tangent.
-    const back = dot(offset, VIEW_DIRECTION)
+    const back = dot(offset, direction)
     distance = Math.max(distance, Math.abs(dot(offset, right)) / tanH + back, Math.abs(dot(offset, up)) / tanV + back)
   }
   open.forEach((s, i) => {
