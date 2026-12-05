@@ -1,29 +1,16 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useMemo } from 'react';
 import {
-  Chart as ChartJS,
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
-  Tooltip,
+  CartesianGrid,
   Legend,
-  ChartData,
-  ChartOptions,
-} from 'chart.js';
-import { Line } from 'react-chartjs-2';
-
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  PointElement,
-  LineElement,
-  Title,
+  Line,
+  LineChart,
+  ResponsiveContainer,
   Tooltip,
-  Legend
-);
+  XAxis,
+  YAxis,
+} from 'recharts';
 
 interface Progress {
   created_at: string;
@@ -36,87 +23,72 @@ interface StudentProgressChartProps {
   subject?: string;
 }
 
+const SUBJECT_COLORS = [
+  '#FF6384',
+  '#36A2EB',
+  '#FFCE56',
+  '#4BC0C0',
+  '#9966FF',
+  '#FF9F40',
+];
+
 export function StudentProgressChart({
   progress,
   subject,
 }: StudentProgressChartProps) {
-  // Correct the useRef type argument to be specific to 'line' chart from chart.js
-  const chartRef = useRef<ChartJS<'line'>>(null);
+  const { rows, subjects } = useMemo(() => {
+    const filteredProgress = subject
+      ? progress.filter((p) => p.subject === subject)
+      : progress;
 
-  const filteredProgress = subject
-    ? progress.filter((p) => p.subject === subject)
-    : progress;
+    const subjectSet = new Set<string>();
+    const byDate = new Map<string, Record<string, string | number>>();
 
-  const groupedBySubject = filteredProgress.reduce((acc, entry) => {
-    if (!acc[entry.subject]) {
-      acc[entry.subject] = [];
+    for (const entry of filteredProgress) {
+      const date = new Date(entry.created_at).toLocaleDateString();
+      subjectSet.add(entry.subject);
+      const existing = byDate.get(date) ?? { date };
+      existing[entry.subject] = entry.score;
+      byDate.set(date, existing);
     }
-    acc[entry.subject].push({
-      date: new Date(entry.created_at).toLocaleDateString(),
-      score: entry.score,
-    });
-    return acc;
-  }, {} as Record<string, { date: string; score: number }[]>);
 
-  const datasets = Object.entries(groupedBySubject).map(([subject, data]) => ({
-    label: subject,
-    data: data.map((d) => d.score),
-    borderColor: getRandomColor(),
-    backgroundColor: 'transparent',
-    tension: 0.4,
-  }));
+    return {
+      rows: Array.from(byDate.values()),
+      subjects: Array.from(subjectSet),
+    };
+  }, [progress, subject]);
 
-  const chartData: ChartData<'line'> = {
-    labels: Object.values(groupedBySubject)[0]?.map((d) => d.date) || [],
-    datasets,
-  };
-
-  const options: ChartOptions<'line'> = {
-    responsive: true,
-    plugins: {
-      legend: {
-        position: 'top' as const,
-      },
-      title: {
-        display: true,
-        text: subject
-          ? `Progress in ${subject}`
-          : 'Progress Across All Subjects',
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        max: 100,
-        title: {
-          display: true,
-          text: 'Score',
-        },
-      },
-      x: {
-        title: {
-          display: true,
-          text: 'Date',
-        },
-      },
-    },
-  };
+  const title = subject
+    ? `Progress in ${subject}`
+    : 'Progress Across All Subjects';
 
   return (
     <div className="w-full rounded-lg border bg-card p-6">
-      <Line ref={chartRef} data={chartData} options={options} />
+      <h3 className="mb-4 text-center text-sm font-semibold text-foreground">
+        {title}
+      </h3>
+      <div className="h-[300px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={rows} margin={{ top: 8, right: 20, left: 4, bottom: 8 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+            <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+            <YAxis domain={[0, 100]} tick={{ fontSize: 12 }} />
+            <Tooltip />
+            <Legend />
+            {subjects.map((subj, idx) => (
+              <Line
+                key={subj}
+                type="monotone"
+                dataKey={subj}
+                stroke={SUBJECT_COLORS[idx % SUBJECT_COLORS.length]}
+                strokeWidth={2}
+                dot={{ r: 3 }}
+                connectNulls
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
-}
-
-function getRandomColor() {
-  const colors = [
-    '#FF6384',
-    '#36A2EB',
-    '#FFCE56',
-    '#4BC0C0',
-    '#9966FF',
-    '#FF9F40',
-  ];
-  return colors[Math.floor(Math.random() * colors.length)];
 }

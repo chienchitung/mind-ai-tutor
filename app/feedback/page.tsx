@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from "react";
+import React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,97 +35,75 @@ interface FeedbackItem {
 }
 
 const FeedbackPage = () => {
-  const [feedbackData, setFeedbackData] = useState<FeedbackItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
   const { language } = useLanguage();
   const { t } = useTranslation(language);
 
-  // Fetch feedback data from Supabase
-  useEffect(() => {
-    const fetchFeedback = async () => {
-      try {
-        setIsLoading(true);
+  const {
+    data: feedbackData = [],
+    isLoading,
+    isError,
+  } = useQuery<FeedbackItem[]>({
+    queryKey: ['feedback-list', language],
+    queryFn: async () => {
+      const { supabase } = await import('@/lib/supabase');
+      const supabaseClient = supabase();
 
-        // 動態導入 supabase 函數
-        const { supabase } = await import('@/lib/supabase');
-        const supabaseClient = supabase();
+      const { data: supabaseData, error } = await supabaseClient
+        .from('feedback')
+        .select(`
+          id,
+          student_name,
+          student_initials,
+          course,
+          content,
+          rating,
+          created_at,
+          status
+        `)
+        .order('created_at', { ascending: false });
 
-        // 使用 supabaseClient 而不是直接使用 supabase
-        const { data: supabaseData, error } = await supabaseClient
-          .from('feedback')
-          .select(`
-            id,
-            student_name,
-            student_initials,
-            course,
-            content,
-            rating,
-            created_at,
-            status
-          `)
-          .order('created_at', { ascending: false });
-
-        if (error) {
-          console.error('Supabase error:', error);
-          throw error;
-        }
-
-        let dataToProcess = supabaseData;
-
-        if (!supabaseData || supabaseData.length === 0) {
-          console.warn('No data returned from Supabase');
-          dataToProcess = [];
-        }
-
-        // Transform the data to match our FeedbackItem interface
-        const formattedData: FeedbackItem[] = dataToProcess.map(item => {
-          // Cast to any to avoid TypeScript errors
-          const itemAny = item as any;
-          const createdAt = new Date(itemAny.created_at);
-
-          // Format relative time
-          const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-          const now = new Date();
-          const diffInDays = Math.floor((now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24));
-          const diffInHours = Math.floor((now.getTime() - createdAt.getTime()) / (1000 * 60 * 60));
-
-          let relativeTime;
-          if (diffInHours < 24) {
-            relativeTime = rtf.format(-diffInHours, 'hour');
-          } else {
-            relativeTime = rtf.format(-diffInDays, 'day');
-          }
-
-          return {
-            id: itemAny.id,
-            student: {
-              name: itemAny.student_name || `Student ${itemAny.id}`,
-              avatar: undefined,
-              initials: itemAny.student_initials || (itemAny.student_name ? itemAny.student_name.charAt(0) : 'S')
-            },
-            course: itemAny.course || 'Course',
-            content: itemAny.content,
-            date: relativeTime,
-            fullDate: createdAt.toISOString().split('T')[0],
-            status: itemAny.status === 'not_responded' ? t('unresponded') : t('responded'),
-            rawStatus: itemAny.status,
-            rating: itemAny.rating
-          };
-        });
-
-        setFeedbackData(formattedData);
-      } catch (err) {
-        console.error('Error fetching feedback:', err);
-        setError('Failed to load feedback data');
-      } finally {
-        setIsLoading(false);
+      if (error) {
+        console.error('Supabase error:', error);
+        throw error;
       }
-    };
 
-    fetchFeedback();
-  }, []);
+      const dataToProcess = supabaseData ?? [];
+
+      return dataToProcess.map((item) => {
+        const itemAny = item as any;
+        const createdAt = new Date(itemAny.created_at);
+
+        const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+        const now = new Date();
+        const diffInDays = Math.floor((now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24));
+        const diffInHours = Math.floor((now.getTime() - createdAt.getTime()) / (1000 * 60 * 60));
+
+        const relativeTime =
+          diffInHours < 24
+            ? rtf.format(-diffInHours, 'hour')
+            : rtf.format(-diffInDays, 'day');
+
+        return {
+          id: itemAny.id,
+          student: {
+            name: itemAny.student_name || `Student ${itemAny.id}`,
+            avatar: undefined,
+            initials: itemAny.student_initials || (itemAny.student_name ? itemAny.student_name.charAt(0) : 'S'),
+          },
+          course: itemAny.course || 'Course',
+          content: itemAny.content,
+          date: relativeTime,
+          fullDate: createdAt.toISOString().split('T')[0],
+          status: itemAny.status === 'not_responded' ? t('unresponded') : t('responded'),
+          rawStatus: itemAny.status,
+          rating: itemAny.rating,
+        };
+      });
+    },
+  });
+
+  const error = isError ? 'Failed to load feedback data' : null;
 
   const downloadExcelData = async () => {
     try {

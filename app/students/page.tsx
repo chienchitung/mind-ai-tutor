@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StudentStats } from '@/components/students/StudentStats';
@@ -32,47 +33,42 @@ function matchHeader(cell: unknown, aliases: string[]): boolean {
 }
 
 export default function StudentsPage() {
-  const [students, setStudents] = useState<Student[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [selectedTab, setSelectedTab] = useState<"all" | "active">("all");
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const { language } = useLanguage();
   const { t } = useTranslation(language);
 
-  const fetchStudents = async () => {
-    setIsLoading(true);
-    try {
-      const { supabase } = await import('@/lib/supabase');
-      const supabaseClient = supabase();
+  const { data: students = [], isLoading } = useQuery<Student[]>({
+    queryKey: ['students-list'],
+    queryFn: async () => {
+      try {
+        const { supabase } = await import('@/lib/supabase');
+        const supabaseClient = supabase();
 
-      const { data, error } = await supabaseClient
-        .from('students')
-        .select('*')
-        .order('name');
+        const { data, error } = await supabaseClient
+          .from('students')
+          .select('*')
+          .order('name');
 
-      if (error) {
-        throw error;
+        if (error) {
+          throw error;
+        }
+
+        return (data || []) as Student[];
+      } catch (error) {
+        toast({
+          title: t('error'),
+          description: t('error_fetching_students'),
+          variant: 'destructive',
+        });
+        console.error('Error fetching students:', error);
+        return [];
       }
-
-      setStudents(data || []);
-    } catch (error) {
-      toast({
-        title: t('error'),
-        description: t('error_fetching_students'),
-        variant: 'destructive',
-      });
-      console.error('Error fetching students:', error);
-      setStudents([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStudents();
-  }, []);
+    },
+  });
 
   async function exportToExcel() {
     try {
@@ -291,7 +287,7 @@ export default function StudentsPage() {
         }),
       });
 
-      await fetchStudents();
+      await queryClient.invalidateQueries({ queryKey: ['students-list'] });
     } catch (error: any) {
       console.error('Error importing students:', error);
       toast({
@@ -359,7 +355,11 @@ export default function StudentsPage() {
             students={students}
             selectedTab={selectedTab}
             onSelectedTabChange={setSelectedTab}
-            onStudentDeleted={(id) => setStudents((prev) => prev.filter((s) => s.id !== id))}
+            onStudentDeleted={(id) =>
+              queryClient.setQueryData<Student[]>(['students-list'], (prev) =>
+                (prev ?? []).filter((s) => s.id !== id)
+              )
+            }
           />
         </>
       )}
