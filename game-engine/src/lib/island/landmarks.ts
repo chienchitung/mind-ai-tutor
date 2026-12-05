@@ -22,8 +22,8 @@ function deckShape(width: number, length: number, corner: number) {
 }
 
 export function stationModule(kit: IslandKit, x: number, y: number, z: number, region: number) {
-  const module = new THREE.Group()
-  module.position.set(x, y, z)
+  const station = new THREE.Group()
+  station.position.set(x, y, z)
   const [width, length, corner] = HULLS[region]
   const color = kit.theme.roofs[region]
   const alloy = kit.mat(0x617e9a, { roughness: 0.52, metalness: 0.25 })
@@ -34,7 +34,7 @@ export function stationModule(kit: IslandKit, x: number, y: number, z: number, r
   const deckBorder = kit.mat(new THREE.Color(deckColor).multiplyScalar(0.64).getHex())
   const plate = (scale: number, start: number, depth: number, material: THREE.Material) => {
     const geometry = new THREE.ExtrudeGeometry(deckShape(width * scale, length * scale, corner), { depth, bevelEnabled: false })
-    kit.at(module, geometry, material, 0, start, 0, false).rotation.x = -Math.PI / 2
+    kit.at(station, geometry, material, 0, start, 0, false).rotation.x = -Math.PI / 2
   }
   plate(0.89, -1.24, 0.45, alloy)
   plate(1, -0.82, 0.69, hull)
@@ -46,13 +46,13 @@ export function stationModule(kit: IslandKit, x: number, y: number, z: number, r
   const dash = new THREE.BoxGeometry(0.085, 0.011, 0.36)
   for (const side of [-1, 1]) {
     for (const offset of [-0.39, 0, 0.39]) {
-      kit.at(module, dash, paint, side * width * 0.84, 0.013, offset * length, false)
+      kit.at(station, dash, paint, side * width * 0.84, 0.013, offset * length, false)
     }
   }
   const caution = kit.mat(region === 3 ? 0xf2be6d : color)
   const stripe = new THREE.BoxGeometry(0.095, 0.013, 0.23)
   for (const offset of [-0.41, -0.14, 0.14, 0.41]) {
-    kit.at(module, stripe, caution, offset, 0.013, length * 0.84, false).rotation.y = -Math.PI / 5
+    kit.at(station, stripe, caution, offset, 0.013, length * 0.84, false).rotation.y = -Math.PI / 5
   }
 
   const frame = new THREE.BoxGeometry(0.7, 0.31, 0.15)
@@ -60,26 +60,26 @@ export function stationModule(kit: IslandKit, x: number, y: number, z: number, r
   const glass = kit.mat(0x81d9f4, { emissive: 0x3299c5, emissiveIntensity: 0.55 })
   for (const side of [-1, 1]) {
     for (const offset of [-0.54, -0.18, 0.18, 0.54]) {
-      kit.at(module, frame, alloy, offset * width, -0.49, side * length, false)
-      kit.at(module, pane, glass, offset * width, -0.49, side * (length + 0.084), false)
+      kit.at(station, frame, alloy, offset * width, -0.49, side * length, false)
+      kit.at(station, pane, glass, offset * width, -0.49, side * (length + 0.084), false)
     }
   }
 
   // The strut sits below the deck so it reads as part of the station's structure.
   const distance = Math.hypot(x, z)
-  const girder = kit.at(module, new THREE.BoxGeometry(0.66, 0.54, distance - 1.1), hull,
+  const girder = kit.at(station, new THREE.BoxGeometry(0.66, 0.54, distance - 1.1), hull,
     -x * 0.5, -1.05, -z * 0.5, false)
   girder.rotation.y = Math.atan2(x, z)
   const conduit = kit.mat(0x5986a4, { emissive: 0x3c6882, emissiveIntensity: 0.25 })
-  const power = kit.at(module, new THREE.BoxGeometry(0.17, 0.06, distance - 1.25), conduit,
+  const power = kit.at(station, new THREE.BoxGeometry(0.17, 0.06, distance - 1.25), conduit,
     girder.position.x, -0.75, girder.position.z, false)
   power.rotation.y = girder.rotation.y
 
-  module.add(stationLandmark(kit, region))
+  station.add(stationLandmark(kit, region))
   const anchors = deckShape(width, length, corner).getPoints().map(point => ({
     x: x + point.x, y: y - 1.24, z: z - point.y,
   }))
-  return { module, anchors }
+  return { module: station, anchors }
 }
 
 function stationLandmark(kit: IslandKit, region: number) {

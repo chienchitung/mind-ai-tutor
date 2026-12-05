@@ -159,10 +159,12 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
   const celebratedAt = useRef(-Infinity)
   const celebrated = useRef(false)
   const announce = useRef(onCelebrate)
-  announce.current = onCelebrate
   // World renders only once the models have loaded (useIslandModels suspends until then)
   const ready = useRef(onReady)
-  ready.current = onReady
+  useEffect(() => {
+    announce.current = onCelebrate
+    ready.current = onReady
+  }, [onCelebrate, onReady])
   useEffect(() => { ready.current() }, [])
   const confettiColors = useMemo(() => [theme.ring, 0xffffff, 0xf2b13c], [theme.ring])
   const [arrived, setArrived] = useState(false)
@@ -340,16 +342,21 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
 /** Keeps the player's walk along the route, re-planning from where it is whenever the target changes. */
 function usePlayerWalk(layout: IslandLayout, spots: IslandSpot[], target: number, reduceMotion: boolean) {
   const state = useRef<{ walk: Walk; travelled: number } | null>(null)
-  if (!state.current) state.current = { walk: planWalk(layout, spots, standPoint(spots[target], layout), target, target, target), travelled: 0 }
+  const ensureState = () => {
+    if (!state.current) {
+      state.current = { walk: planWalk(layout, spots, standPoint(spots[target], layout), target, target, target), travelled: 0 }
+    }
+    return state.current
+  }
   useEffect(() => {
-    const s = state.current!
+    const s = ensureState()
     if (s.walk.target === target) return
     s.walk = redirectWalk(layout, spots, s.walk, s.travelled, target)
     s.travelled = 0
   }, [layout, spots, target])
   return {
     advance(delta: number) {
-      const s = state.current!
+      const s = ensureState()
       s.travelled = reduceMotion ? s.walk.total : s.travelled + Math.min(delta, 0.1) * WALK_SPEED
       const frame = sampleWalk(s.walk, s.travelled)
       return { position: frame.position, heading: frame.done ? FACE_CAMERA : frame.heading, moving: !frame.done, hopping: frame.hopping, target: s.walk.target }

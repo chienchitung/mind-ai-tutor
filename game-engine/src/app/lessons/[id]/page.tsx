@@ -450,9 +450,7 @@ export default function ExcelLearningPlatform({
 
   // This lesson's AI tutor chat, for a linked student: saved as it is sent and tied to the
   // learning record when the lesson is completed (see lib/chat-log.ts)
-  const chatLogRef = useRef<LessonChatLog | null>(null);
-  if (!chatLogRef.current) chatLogRef.current = new LessonChatLog();
-  const chatLog = chatLogRef.current;
+  const [chatLog] = useState(() => new LessonChatLog());
 
   const [legacyMaterials, setLegacyMaterials] = useState<{ id: string; lesson: PublicLesson | null } | null>(null);
 

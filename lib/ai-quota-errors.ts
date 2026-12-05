@@ -1,5 +1,5 @@
 import type { Language } from '@/app/contexts/LanguageContext';
-import { useTranslation } from '@/lib/translations';
+import { getTranslation } from '@/lib/translations';
 
 /** Error codes an AI-generation route can return once a request has been
  * authenticated and validated - see app/api/gemini/security.ts and
@@ -36,7 +36,7 @@ export async function describeAiQuotaError(response: Response, language: Languag
     return null;
   }
   if (!isAiQuotaErrorCode(code)) return null;
-  const { t } = useTranslation(language);
+  const { t } = getTranslation(language);
   return t(TRANSLATION_KEY[code]);
 }
 

@@ -130,11 +130,9 @@ sequenceDiagram
 
 | 檢查 | 設定 | 內容 |
 | --- | --- | --- |
-| Main app | `.github/workflows/ci.yml` | 型別檢查、`npm test`、建置、`npm audit`（只回報） |
-| game-engine | 同上 | 型別檢查、`vitest`、建置、`npm audit`（只回報） |
-| Template snapshots | `.github/workflows/visual.yml`（有改 `game-engine/` 才跑） | 6 種樣板截圖，和 base 分支逐像素比對，見 [`game-engine/visual/README.md`](../game-engine/visual/README.md) |
+| Main app | `.github/workflows/ci.yml` | Lint、型別檢查、`npm test`、建置、`npm audit`（只回報） |
+| game-engine | 同上 | Lint、型別檢查、`vitest`、建置、`npm audit`（只回報） |
+| Template snapshots | `.github/workflows/visual.yml`（有改 `game-engine/` 才跑） | 8 種樣板截圖，和 base 分支逐像素比對，見 [`game-engine/visual/README.md`](../game-engine/visual/README.md) |
 | Vercel | Vercel GitHub App | 每個 PR 建兩個預覽站，`master` 自動部署正式站 |
 
 PR 和 base 分支有合併衝突時，GitHub 不會跑 `pull_request` 的 CI，要先把 base 合併進來。
-
-已知缺口：game-engine 的 `npm run lint` 目前跑不起來，因為 ESLint 10 和 React 的檢查外掛不相容，所以 CI 沒有檢查 game-engine 的程式碼風格。
