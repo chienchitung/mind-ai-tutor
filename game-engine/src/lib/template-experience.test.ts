@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { GameVisualTemplate } from '../types/game'
+import { GAME_VISUAL_TEMPLATES } from '../types/game'
 import { experienceForTemplate } from './template-experience'
-
-const templates: GameVisualTemplate[] = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab']
 
 describe('template information architecture', () => {
   it('assigns every template a distinct home structure and vocabulary', () => {
-    const experiences = templates.map(experienceForTemplate)
-    expect(new Set(experiences.map(item => item.home.layout)).size).toBe(templates.length)
-    expect(new Set(experiences.map(item => item.home.journeyTitle)).size).toBe(templates.length)
-    expect(new Set(experiences.map(item => item.lesson.homeLabel)).size).toBe(templates.length)
+    const experiences = GAME_VISUAL_TEMPLATES.map(experienceForTemplate)
+    expect(new Set(experiences.map(item => item.home.layout)).size).toBe(GAME_VISUAL_TEMPLATES.length)
+    expect(new Set(experiences.map(item => item.home.journeyTitle)).size).toBe(GAME_VISUAL_TEMPLATES.length)
+    expect(new Set(experiences.map(item => item.lesson.homeLabel)).size).toBe(GAME_VISUAL_TEMPLATES.length)
   })
 
   it('uses world-specific lesson navigation', () => {
@@ -21,9 +19,9 @@ describe('template information architecture', () => {
   })
 
   it('provides themed leaderboard copy for every world', () => {
-    const titles = templates.map(template => experienceForTemplate(template).home.leaderboardTitle)
-    expect(new Set(titles).size).toBe(templates.length)
-    templates.forEach(template => {
+    const titles = GAME_VISUAL_TEMPLATES.map(template => experienceForTemplate(template).home.leaderboardTitle)
+    expect(new Set(titles).size).toBe(GAME_VISUAL_TEMPLATES.length)
+    GAME_VISUAL_TEMPLATES.forEach(template => {
       const home = experienceForTemplate(template).home
       expect(home.leaderboardKicker.length).toBeGreaterThan(0)
       expect(home.leaderboardDescription.length).toBeGreaterThan(0)

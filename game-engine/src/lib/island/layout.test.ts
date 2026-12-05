@@ -1,20 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { GameVisualTemplate } from '../../types/game'
+import { GAME_VISUAL_TEMPLATES } from '../../types/game'
 import { LAYOUT_FOR_TEMPLATE, MAX_ISLAND_LESSONS, islandSpots, islandSupports, regionOf, regionsInUse } from './layout'
 import { ISLAND_MODELS, ISLAND_THEMES } from './themes'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const templates: GameVisualTemplate[] = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab']
-
 describe('island layouts', () => {
   it('gives every template its own island shape', () => {
-    expect(new Set(templates.map(t => LAYOUT_FOR_TEMPLATE[t])).size).toBe(templates.length)
+    expect(new Set(GAME_VISUAL_TEMPLATES.map(t => LAYOUT_FOR_TEMPLATE[t])).size).toBe(GAME_VISUAL_TEMPLATES.length)
   })
 
   it('places every stop apart from the last one, so buildings never overlap', () => {
-    templates.forEach(template => {
+    GAME_VISUAL_TEMPLATES.forEach(template => {
       const spots = islandSpots(LAYOUT_FOR_TEMPLATE[template])
       expect(spots).toHaveLength(MAX_ISLAND_LESSONS)
       spots.slice(1).forEach((spot, i) => {
@@ -41,7 +39,7 @@ describe('island layouts', () => {
 
 describe('island themes', () => {
   it('names four regions for every template', () => {
-    templates.forEach(template => expect(ISLAND_THEMES[template].regions).toHaveLength(4))
+    GAME_VISUAL_TEMPLATES.forEach(template => expect(ISLAND_THEMES[template].regions).toHaveLength(4))
   })
 
   it('ships every Kenney model it loads, with the CC0 licence', () => {

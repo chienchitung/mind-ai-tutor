@@ -1,0 +1,194 @@
+:is([data-quest-template="city-district"], [data-game-template="city-district"]) {
+  --place-page: #f1f1e8;
+  --place-surface: #fffdf6;
+  --place-ink: #263f36;
+  --place-muted: #54665c;
+  --place-edge: #c8d2c3;
+  --place-soft: #e6eee2;
+  --place-hero: linear-gradient(135deg, #183a32, #3a6050);
+  --place-hero-ink: #fff7e7;
+  --place-hero-detail: #e2eadd;
+  --place-pattern: #d1e3cd;
+  --place-button: #285a49;
+  --place-button-hover: #346f5c;
+  --place-button-edge: #173f33;
+  --place-radius: 15px;
+}
+
+:is([data-quest-template="story-gallery"], [data-game-template="story-gallery"]) {
+  --place-page: #f6eee2;
+  --place-surface: #fffcf5;
+  --place-ink: #4b352b;
+  --place-muted: #6b584b;
+  --place-edge: #ded0bd;
+  --place-soft: #f0e4d4;
+  --place-hero: linear-gradient(135deg, #fff7e9, #ebd7c0);
+  --place-hero-ink: #4d3227;
+  --place-hero-detail: #654d3e;
+  --place-pattern: #957457;
+  --place-button: #754b38;
+  --place-button-hover: #8a5841;
+  --place-button-edge: #5c3829;
+  --place-radius: 8px;
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) {
+  background: var(--place-page);
+  color: var(--place-ink);
+  --quest-brand-text: var(--place-ink);
+  --quest-brand-tile: var(--place-soft);
+  --quest-brand-surface: var(--place-surface);
+  --quest-brand-grid: var(--place-edge);
+  --quest-brand-accent: var(--place-button);
+  --quest-brand-flag: var(--quest-accent);
+  --quest-brand-pole: var(--place-ink);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .quest-header, .quest-map, .quest-panel, .quest-stop-card, .quest-brief, .quest-completion,
+  .island-card, .lesson-content-card, .lesson-challenge-card, .lesson-navigation.is-intro
+) {
+  background: var(--place-surface);
+  border-color: var(--place-edge);
+  color: var(--place-ink);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .quest-map, .quest-panel, .quest-stop-card, .lesson-content-card, .lesson-challenge-card
+) {
+  border-radius: var(--place-radius);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-hero {
+  background: var(--place-hero);
+  color: var(--place-hero-ink);
+  border-color: var(--place-edge);
+  border-radius: var(--place-radius);
+  box-shadow: 0 6px 0 var(--place-edge);
+}
+
+.quest-shell[data-quest-template="city-district"] .quest-hero::before {
+  opacity: .17;
+  background-image: linear-gradient(var(--place-pattern) 1px, transparent 1px),
+    linear-gradient(90deg, var(--place-pattern) 1px, transparent 1px);
+  background-size: 47px 30px;
+}
+
+.quest-shell[data-quest-template="story-gallery"] .quest-hero::before {
+  opacity: .19;
+  inset: 13px;
+  border: 1px solid var(--place-pattern);
+  background: none;
+  mask-image: none;
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .quest-eyebrow, .quest-hero-copy > p, .quest-hero-link, .quest-art-caption
+) { color: var(--place-hero-detail); }
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-dot {
+  background: currentColor;
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .quest-kicker, .quest-small-label, .quest-overview, .quest-stop-summary, .quest-stop-footer,
+  .quest-panel p, .quest-caption, .quest-footer, .quest-map-note, .lesson-brief, .lesson-reward-note
+) { color: var(--place-muted); }
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .quest-progress, .quest-mentor, .quest-map-finish, .quest-stop.is-done .quest-stop-card,
+  .quest-stop.is-current .quest-stop-card, .lesson-challenge-heading, .lesson-tab-list
+) {
+  background: var(--place-soft);
+  border-color: var(--place-edge);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-stop.is-current .quest-stop-card {
+  border-color: var(--quest-primary);
+  box-shadow: inset 4px 0 var(--quest-primary);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-current {
+  border-top-color: var(--quest-primary);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-button {
+  background: var(--place-button);
+  color: white;
+  border-color: var(--place-button-edge);
+  box-shadow: 0 3px 0 var(--place-button-edge);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-button:hover {
+  background: var(--place-button-hover);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-button-light {
+  background: var(--place-surface);
+  color: var(--place-ink);
+  border-color: var(--place-edge);
+  box-shadow: 0 3px 0 var(--place-edge);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-button-light:hover {
+  background: var(--place-soft);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .lesson-breadcrumb a, .lesson-story summary, .lesson-markdown a, .quest-stop-link, .quest-mentor-tagline
+) { color: var(--place-button); }
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .quest-overview strong, .lesson-tab[data-state=active], .lesson-markdown
+) { color: var(--place-ink); }
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-stop.is-current .quest-node {
+  box-shadow: 0 3px 0 var(--place-button-edge), 0 0 0 4px var(--place-soft);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-stop.is-done .quest-node {
+  box-shadow: 0 3px 0 var(--place-button-edge);
+}
+
+.quest-shell[data-experience-layout="exhibit-guide"] .quest-node {
+  border-radius: 5px;
+  font-family: Georgia, serif;
+}
+
+.quest-shell[data-experience-layout="exhibit-guide"] .quest-stop:not(:last-child)::before {
+  border-left-style: solid;
+  border-color: var(--place-edge);
+}
+
+@media (min-width: 1020px) {
+  .quest-shell[data-experience-layout="district-map"] .quest-path {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .quest-shell[data-experience-layout="district-map"] .quest-stop {
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 9px;
+    padding-bottom: 0;
+  }
+  .quest-shell[data-experience-layout="district-map"] .quest-stop::before { content: none; }
+  .quest-shell[data-experience-layout="district-map"] .quest-node {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    font-size: 15px;
+  }
+}
+
+.game-leaderboard:is([data-game-template="city-district"], [data-game-template="story-gallery"]) {
+  --leader-accent: var(--place-button);
+  --leader-accent-soft: var(--place-soft);
+  background: var(--place-surface);
+  color: var(--place-ink);
+}
+
+.game-leaderboard:is([data-game-template="city-district"], [data-game-template="story-gallery"]) .game-leaderboard-row.is-current-player {
+  background: var(--place-soft);
+  border-color: var(--place-edge);
+}

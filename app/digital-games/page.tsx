@@ -55,6 +55,7 @@ import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { DeleteConfirmation } from '@/components/ui/delete-confirmation';
 import { GameCoverInput } from '@/components/GameCoverInput';
 import { normalizeLessonOverrides, serializeLessonOverrides } from "@/lib/game-lesson-settings";
+import { GAME_VISUAL_TEMPLATES, type GameVisualTemplate } from "@/game-engine/src/types/game";
 import { coverErrorMessage } from '@/lib/game-cover';
 import { GameCoverSaveRejected, saveWithGameCover } from '@/lib/game-cover-storage';
 
@@ -83,10 +84,8 @@ interface DigitalGame {
   };
 }
 
-type GameVisualTemplate = 'discovery' | 'neo-brutal' | 'arcade' | 'forest-camp' | 'arcane-archive' | 'orbital-lab';
-const gameVisualTemplates: GameVisualTemplate[] = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab'];
 const visualTemplateOf = (value: unknown): GameVisualTemplate =>
-  gameVisualTemplates.includes(value as GameVisualTemplate) ? value as GameVisualTemplate : 'discovery';
+  GAME_VISUAL_TEMPLATES.includes(value as GameVisualTemplate) ? value as GameVisualTemplate : 'discovery';
 const visualTemplates = [
   { id: 'discovery', zh: '探索基地', en: 'Discovery', zhDescription: '沉穩、清楚，適合一般課程與較長教材。', enDescription: 'Calm and clear for general courses and longer materials.', artwork: '/games/template-art/discovery-hero.webp' },
   { id: 'neo-brutal', zh: '玩色積木', en: 'Neo Blocks', zhDescription: '粗框、硬陰影與高彩度，適合活潑的闖關活動。', enDescription: 'Bold borders and vivid colors for playful challenges.', artwork: '/games/template-art/neo-blocks-hero.webp' },
@@ -94,6 +93,8 @@ const visualTemplates = [
   { id: 'forest-camp', zh: '森林營地', en: 'Forest Camp', zhDescription: '溫暖自然與柔和木質感，適合低壓探索及生活化課程。', enDescription: 'Warm, natural surfaces for calm exploration and everyday learning.', artwork: '/games/template-art/forest-camp-hero.webp' },
   { id: 'arcane-archive', zh: '魔法典藏', en: 'Arcane Archive', zhDescription: '羊皮紙、寶石與章節感，適合故事、語文與知識冒險。', enDescription: 'Parchment and jewel tones for stories, language and knowledge quests.', artwork: '/games/template-art/arcane-archive-hero.webp' },
   { id: 'orbital-lab', zh: '星際艙室', en: 'Orbital Lab', zhDescription: '深色星艦控制艙與任務遙測介面，適合科學、資料與未來主題課程。', enDescription: 'A dark starship console with mission telemetry for science, data and future-focused courses.', artwork: '/games/template-art/orbital-lab-hero.webp' },
+  { id: 'city-district', zh: '城市街區', en: 'City District', zhDescription: '沿著街道探索市場、圖書館與市政中心，適合情境實作與公共議題。', enDescription: 'Explore markets, libraries, and civic spaces in applied lessons and public affairs.', artwork: '/games/template-art/city-district-hero.webp' },
+  { id: 'story-gallery', zh: '故事展館', en: 'Story Gallery', zhDescription: '沿著展間閱讀線索、比較觀點，適合個案討論、歷史與閱讀課程。', enDescription: 'Follow evidence through exhibition rooms in case studies, history, and reading lessons.', artwork: '/games/template-art/story-gallery-hero.webp' },
 ] satisfies Array<{ id: GameVisualTemplate; zh: string; en: string; zhDescription: string; enDescription: string; artwork: string }>;
 
 function TemplatePreview({ template }: { template: (typeof visualTemplates)[number] }) {
@@ -104,6 +105,8 @@ function TemplatePreview({ template }: { template: (typeof visualTemplates)[numb
     'forest-camp': 'border-[#78935c] bg-[#eef0d9] shadow-[inset_0_0_20px_#94a86d33]',
     'arcane-archive': 'border-[#a88143] bg-[#2c1b42] shadow-[inset_0_0_20px_#d5ad6144]',
     'orbital-lab': 'border-[#5ca8d7] bg-[#eaf7ff] shadow-[inset_0_0_20px_#71cce844]',
+    'city-district': 'border-[#658275] bg-[#23463d]',
+    'story-gallery': 'border-[#c69470] bg-[#f3e4d1]',
   }
   const surface = surfaces[template.id]
   return <span className={`block h-28 overflow-hidden rounded-lg border-2 ${surface}`} aria-hidden="true">

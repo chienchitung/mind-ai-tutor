@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import type { GameVisualTemplate } from '../../types/game'
+import { GAME_VISUAL_TEMPLATES } from '../../types/game'
 import { CAMP_BRIDGE_START, LAYOUT_FOR_TEMPLATE } from './layout'
 import { ISLAND_THEMES } from './themes'
 import { planWalk, sampleWalk, standPoint, type Point } from './walker'
 import { buildLand, buildRoute, markShared, type IslandRouteStop } from './builder'
 
-const templates: GameVisualTemplate[] = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab']
 const stops: IslandRouteStop[] = [
   { status: 'done', intro: true, final: false },
   { status: 'done', intro: false, final: false },
@@ -17,7 +16,7 @@ const stops: IslandRouteStop[] = [
 
 describe('island builder', () => {
   it('builds land and a route for every template without models', () => {
-    templates.forEach(template => {
+    GAME_VISUAL_TEMPLATES.forEach(template => {
       const land = buildLand(ISLAND_THEMES[template], LAYOUT_FOR_TEMPLATE[template], {})
       expect(land.regions).toHaveLength(4)
       const route = buildRoute(ISLAND_THEMES[template], land.spots, stops, {})
@@ -63,7 +62,7 @@ describe('island readability', () => {
   const isShoal = (m: THREE.Mesh) => (m.material as THREE.MeshBasicMaterial).vertexColors === true
 
   it('rings the coasts with shallow water above the waves where the template has shallows', () => {
-    for (const template of templates) {
+    for (const template of GAME_VISUAL_TEMPLATES) {
       const land = buildLand(ISLAND_THEMES[template], LAYOUT_FOR_TEMPLATE[template], {})
       land.root.updateMatrixWorld(true)
       const heights: number[] = []
@@ -90,7 +89,7 @@ describe('island readability', () => {
     return new THREE.Raycaster(origin, down, 0, 0.075).intersectObject(ground, true).length > 0
   }
 
-  it.each(templates)('supports every %s stop and the player stance beside it', template => {
+  it.each(GAME_VISUAL_TEMPLATES)('supports every %s stop and the player stance beside it', template => {
     const layout = LAYOUT_FOR_TEMPLATE[template]
     const land = buildLand(ISLAND_THEMES[template], layout, {})
     land.root.updateMatrixWorld(true)
@@ -107,6 +106,8 @@ describe('island readability', () => {
     ['arcane-archive', 9, 12],
     ['discovery', 5, 8],
     ['arcade', 13, 16],
+    ['city-district', 0, 16],
+    ['story-gallery', 0, 16],
   ] as const)('supports the %s walking route across its connected platforms', (template, start, end) => {
     const layout = LAYOUT_FOR_TEMPLATE[template]
     const land = buildLand(ISLAND_THEMES[template], layout, {})

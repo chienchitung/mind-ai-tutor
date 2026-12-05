@@ -83,6 +83,8 @@ describe('QuestHome template artwork', () => {
     ['forest-camp', '慢慢探索，也能走得很遠', 'forest-camp-hero.webp', '莫里', 'mentor-mori.webp', '學習步道路線', 'trail'],
     ['arcane-archive', '翻開知識，解鎖新的篇章', 'arcane-archive-hero.webp', '萊拉', 'mentor-lyra.webp', '典藏章節索引', 'chapter-index'],
     ['orbital-lab', '啟動研究，連結每個新發現', 'orbital-lab-hero.webp', '奧比', 'mentor-orbi.webp', '任務控制中心', 'mission-control'],
+    ['city-district', '沿著街區，把問題解開', 'city-district-hero.webp', '阿岑', 'mentor-cen.webp', '城市街區地圖', 'district-map'],
+    ['story-gallery', '循著展品，拼出自己的觀點', 'story-gallery-hero.webp', '小禾', 'mentor-he.webp', '故事展館導覽', 'exhibit-guide'],
   ] as const)('renders distinct %s artwork, mentor, and structure', (template, caption, asset, mentor, mentorAsset, journeyTitle, layout) => {
     const html = renderToStaticMarkup(
       <QuestHome {...baseProps} signedIn game={{ id: 'game', title: '測試遊戲', description: '', lessons: [], settings: { theme: { template } } }} />,

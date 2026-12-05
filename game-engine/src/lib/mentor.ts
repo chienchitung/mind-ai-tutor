@@ -58,6 +58,22 @@ export const GAME_MENTORS: Record<GameVisualTemplate, GameMentor> = {
     homeMessage: '我會協助你讀取任務資料、建立假設，再用證據完成驗證。',
     greetingLead: '先讀取任務資料，建立一個可以驗證的方向。',
   },
+  'city-district': {
+    name: '阿岑',
+    role: '城市向導',
+    avatarPath: '/avatars/mentor-cen.webp',
+    tagline: '從街區裡找出可行的解法',
+    homeMessage: '我會陪你看清楚問題、整理手上的資料，再一起想出可以試做的一步。',
+    greetingLead: '先想一想，這個問題影響了誰？我們手上有哪些資料？',
+  },
+  'story-gallery': {
+    name: '小禾',
+    role: '展館策展人',
+    avatarPath: '/avatars/mentor-he.webp',
+    tagline: '從線索出發，說出自己的觀點',
+    homeMessage: '我會陪你比較不同線索，找出哪些證據可以支持你的解讀。',
+    greetingLead: '先挑一段你留意到的資料，說說它讓你怎麼理解這個情境。',
+  },
 }
 
 export function mentorForTemplate(template: GameVisualTemplate = 'discovery') {

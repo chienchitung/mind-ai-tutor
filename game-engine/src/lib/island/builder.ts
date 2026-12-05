@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { IslandLayout, IslandSpot } from './layout'
-import { CAMP_BRIDGE_START, REGION_CENTERS, coastalHeight, islandSpots } from './layout'
+import { CAMP_BRIDGE_START, REGION_CENTERS, REGION_START, coastalHeight, islandSpots } from './layout'
 import type { IslandTheme } from './themes'
 import { DECORATION_MODELS } from './themes'
 import { HEX_STAGE_RADIUS, standPoint } from './walker'
@@ -9,6 +9,7 @@ import { IslandKit as Kit, type IslandModels } from './kit'
 import { archiveLandmark, stationHub, stationModule } from './landmarks'
 import { campBank, campBridge, campLake, campLookout, coastalTerrain, trailSurface } from './terrain'
 import { arcadeArena, arcadeMachine, archiveDistrict, circuitBridge, toyWorkshop } from './districts'
+import { civicFloor, civicSite } from './civic-spaces'
 
 export type { IslandModels } from './kit'
 export type StopStatus = 'done' | 'current' | 'locked'
@@ -119,7 +120,11 @@ export function buildLand(theme: IslandTheme, layout: IslandLayout, models: Isla
     g.add(boat)
   }
 
-  if (layout === 'plates') {
+  if (layout === 'streets' || layout === 'exhibits') {
+    regions.forEach((group, region) => {
+      cameraAnchors[region] = civicFloor(kit, group, layout, spots[REGION_START[region]])
+    })
+  } else if (layout === 'plates') {
     const studGeo = new THREE.CylinderGeometry(0.155, 0.17, 0.1, 12)
     regions.forEach((g, r) => {
       const pts = spots.filter(p => p.region === r), top = pts[0].y, z = pts[0].z
@@ -494,9 +499,15 @@ export function buildRoute(theme: IslandTheme, spots: IslandSpot[], stops: Islan
   const kit = new Kit(theme, models)
   const root = new THREE.Group()
   const doneStone = kit.mat(theme.pathDone, { glowable: theme.building !== 'neon' }), todoStone = kit.mat(theme.path)
+  const floorLayout = theme.building === 'city' ? 'streets' : theme.building === 'display' ? 'exhibits' : null
   for (let i = 0; i < stops.length - 1; i++) {
     const a = spots[i], b = spots[i + 1]
     const material = stops[i].status === 'done' ? doneStone : todoStone
+    if (floorLayout) {
+      const from = standPoint(a, floorLayout), to = standPoint(b, floorLayout)
+      kit.at(root, trailSurface(from, to, 0.1), material, 0, 0.038, 0, false)
+      continue
+    }
     if (theme.building === 'tent' && i === CAMP_BRIDGE_START) continue
     const onCoastalSlope = theme.building === 'hut' && a.region === b.region
     const onLevelTrail = theme.building === 'tent' && a.y === b.y
@@ -516,14 +527,15 @@ export function buildRoute(theme: IslandTheme, spots: IslandSpot[], stops: Islan
   }
   const labels = stops.map((stop, i) => {
     const spot = spots[i]
-    const site = stop.status === 'done'
+    const site = floorLayout ? civicSite(kit, spot.region, i, stop.status, stop.intro, stop.final)
+      : stop.status === 'done'
       ? stop.final ? finalBuilding(kit, spot.region) : building(kit, spot.region, stop.intro, i % 3)
       : stop.status === 'current' ? construction(kit) : lockedPlot(kit)
     site.position.set(spot.x, spot.y, spot.z)
-    site.rotation.y = Math.atan2(-spot.x, 12 - spot.z) * 0.6
+    if (!floorLayout) site.rotation.y = Math.atan2(-spot.x, 12 - spot.z) * 0.6
     // Fit the final marker to the sculpture that is actually displayed.
     let lift = stop.status === 'done' ? 2.5 : 1.4
-    if (stop.final && stop.status === 'done') {
+    if (floorLayout || (stop.final && stop.status === 'done')) {
       lift = theme.final === 'rocket' ? 4.3 : Math.max(2.2, new THREE.Box3().setFromObject(site).max.y - spot.y + 0.34)
     }
     root.add(site)

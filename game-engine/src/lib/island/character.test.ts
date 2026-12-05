@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import type { GameVisualTemplate } from '../../types/game'
+import { GAME_VISUAL_TEMPLATES } from '../../types/game'
 import { animateCharacter, buildPlayer } from './character'
 
-const TEMPLATES: GameVisualTemplate[] = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab']
 const colours = (o: THREE.Object3D) => {
   const set = new Set<number>()
   o.traverse(c => { const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if ((c as THREE.Mesh).isMesh && m?.color) set.add(m.color.getHex()) })
@@ -12,7 +11,7 @@ const colours = (o: THREE.Object3D) => {
 const SKIN = 0xf0c8a0
 
 describe('island player', () => {
-  it.each(TEMPLATES)('the %s player is a person standing on its feet, about a building tall', template => {
+  it.each(GAME_VISUAL_TEMPLATES)('the %s player is a person standing on its feet, about a building tall', template => {
     const player = buildPlayer(template)
     expect(colours(player.root).has(SKIN)).toBe(true)
     const box = new THREE.Box3().setFromObject(player.root)
@@ -23,8 +22,8 @@ describe('island player', () => {
   })
 
   it('every template dresses the player its own way', () => {
-    const outfits = new Set(TEMPLATES.map(t => [...colours(buildPlayer(t).root)].sort().join()))
-    expect(outfits.size).toBe(TEMPLATES.length)
+    const outfits = new Set(GAME_VISUAL_TEMPLATES.map(t => [...colours(buildPlayer(t).root)].sort().join()))
+    expect(outfits.size).toBe(GAME_VISUAL_TEMPLATES.length)
   })
 
   it('swings its legs while walking and stands still at rest', () => {
