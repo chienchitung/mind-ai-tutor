@@ -10,6 +10,7 @@ import {
   Search,
   Radio,
   CalendarDays,
+  ClipboardList,
   Trash2,
   Mic,
 } from 'lucide-react';
@@ -287,6 +288,12 @@ function LiveSessionsList() {
                     {session.status === 'closed' && <Button variant="ghost" className="min-h-11 text-destructive hover:text-destructive" disabled={closingId !== null || deleting} onClick={() => setDeleteTarget(session)}>
                       <Trash2 className="mr-2 h-4 w-4" />{t('delete')}
                     </Button>}
+                    <Button asChild variant="outline" className="min-h-11">
+                      <Link href={`/live/sessions/${session.id}/surveys`}>
+                        <ClipboardList className="mr-2 h-4 w-4" />
+                        {language === 'zh-TW' ? '課堂問卷' : 'Classroom surveys'}
+                      </Link>
+                    </Button>
                     <Button asChild variant="outline" className="min-h-11">
                       <Link href={`/live/${session.id}/present`}>
                         {t('live_open_workspace')}

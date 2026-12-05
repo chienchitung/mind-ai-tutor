@@ -17,7 +17,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, type FieldErrors } from 'react-hook-form';
 import { LessonDraftDialog } from '@/components/lessons/LessonDraftDialog';
-import { LessonDraftPreview, type LessonEditorValues } from '@/components/lessons/LessonDraftPreview';
 import type { LessonDraft } from '@/lib/lesson-draft';
 import { lessonCardSummary } from '@/lib/lesson-card-summary';
 import * as z from 'zod';
@@ -30,7 +29,7 @@ import { EmptyState, PageLoader } from '@/components/ui/page-state';
 import { EditorWorkspace } from '@/components/layout/EditorWorkspace';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { DeleteConfirmation } from '@/components/ui/delete-confirmation';
-import { interactiveMaterialUrl, lessonChallengeTypes, lessonLearningFlows, readLearningFlow, readLessonChallengeType } from '@/game-engine/src/lib/lesson-presentation';
+import { interactiveMaterialUrl, lessonChallengeTypes, lessonLearningFlows, lessonTabs, readLearningFlow, readLessonChallengeType, type LessonChallengeType, type LessonLearningFlow } from '@/game-engine/src/lib/lesson-presentation';
 
 // A .min(1, message) alone only covers the "too short" Zod issue, which
 // requires the value to already BE a string. A genuinely missing/wrong-typed
@@ -93,6 +92,27 @@ function safeParse(str: string, defaultValue: any = []): any {
     console.error('Error parsing JSON string:', error);
     return defaultValue;
   }
+}
+
+interface LessonEditorValues {
+  title: string;
+  cardDescription: string;
+  duration: number;
+  level: string;
+  topics: string;
+  markdownContent: string;
+  teachingContent: string;
+  showInteractiveMaterial: boolean;
+  geniallyLink: string;
+  learningFlow: LessonLearningFlow;
+  challengeType: LessonChallengeType;
+  learningObjective: string;
+  mentorMessage: string;
+  practiceExercises: {
+    question: string;
+    answer: string;
+    explanation: string;
+  }[];
 }
 
 const defaultLessonValues: LessonEditorValues = {
@@ -225,7 +245,24 @@ export default function LessonsPage() {
   const role = editingLesson?.metadata?.game_role;
   const lessonRole = role === 'intro' || role === 'final' ? role : 'standard';
   const interactivePreview = interactiveMaterialUrl(form.watch('geniallyLink'));
-  const discussion = form.watch('challengeType') === 'discussion';
+  const [challengeType, flow, showInteractive] = form.watch(['challengeType', 'learningFlow', 'showInteractiveMaterial']);
+  const discussion = challengeType === 'discussion';
+  const [firstTab] = lessonTabs({
+    intro: lessonRole === 'intro',
+    final: lessonRole === 'final',
+    flow,
+    interactive: showInteractive && Boolean(interactivePreview),
+    challengeType,
+  });
+  const zh = language === 'zh-TW';
+  const firstStepLabels = zh
+    ? { content: '先閱讀教材', game: '先開啟互動教材', practice: discussion ? '先閱讀討論題' : '先嘗試挑戰題' }
+    : { content: 'Read the material first', game: 'Open the interactive material first', practice: discussion ? 'Read the discussion question first' : 'Try the challenge first' };
+  const completionHint = discussion
+    ? (zh ? '提交自己的觀點後完成關卡' : 'submit a perspective to complete the mission')
+    : lessonRole === 'intro'
+      ? (zh ? '自行確認完成前導課程' : 'confirm completion of the introduction')
+      : (zh ? '答對理解檢查後完成關卡' : 'pass the knowledge check to complete the mission');
 
   function hasExerciseDraft(exercises: PracticeExercise[], openDiscussion: boolean) {
     const visibleExercises = openDiscussion ? exercises.slice(0, 1) : exercises;
@@ -876,10 +913,10 @@ export default function LessonsPage() {
                     <div>
                       <h3 className="font-semibold">{language === 'zh-TW' ? '挑戰題' : 'Challenge'}</h3>
                     </div>
-                    {discussion ? (
-                      <p className="text-sm text-muted-foreground">{language === 'zh-TW' ? '學生提交觀點後完成關卡。有填討論參考時，會在提交後顯示。' : 'Students complete the mission after submitting their perspective. Any discussion notes appear after submission.'}</p>
-                    ) : <>
-                  <p className="text-sm text-muted-foreground">{language === 'zh-TW' ? '學生答對理解檢查後完成關卡。' : 'Students complete the mission after a correct knowledge check.'}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {firstStepLabels[firstTab]}{zh ? '，' : ', then '}{completionHint}{zh ? '。' : '.'}
+                    </p>
+                    {!discussion && <>
                   <div className="flex justify-end">
                     <Button
                       type="button"
@@ -1162,8 +1199,6 @@ export default function LessonsPage() {
                   />
                     </div>
                   </details>
-
-                  <LessonDraftPreview control={form.control} role={lessonRole} />
 
                   <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-card/95 py-4 backdrop-blur">
                     <Button 

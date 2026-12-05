@@ -159,8 +159,7 @@ describe("lesson editor experience", () => {
     fireEvent.change(screen.getByLabelText("標題"), {
       target: { value: "IF 條件函數更新" },
     });
-    const preview = screen.getByText("學生任務流程 · 即時預覽");
-    expect(preview.parentElement?.textContent).toContain("IF 條件函數更新");
+    expect(screen.queryByText("學生任務流程 · 即時預覽")).toBeNull();
     if (process.env.LIVE_PREVIEW_DIR) {
       mkdirSync(process.env.LIVE_PREVIEW_DIR, { recursive: true });
       writeFileSync(
@@ -274,7 +273,7 @@ describe("lesson editor experience", () => {
     expect(screen.queryByDisplayValue(url)).toBeNull();
   });
 
-  it("validates an enabled material and saves the learning sequence shown in the preview", async () => {
+  it("validates an enabled material and saves the learning sequence shown in the challenge hint", async () => {
     await edit();
     openAdvancedSettings();
     fireEvent.click(screen.getByRole("switch", { name: "顯示互動教材" }));
@@ -285,9 +284,7 @@ describe("lesson editor experience", () => {
     fireEvent.change(screen.getByLabelText("Genially／Canva 連結"), { target: { value: url } });
     expect(screen.getByRole("link", { name: "預覽互動教材" }).getAttribute("href")).toBe(url + "?embed=");
     fireEvent.change(screen.getByLabelText("學習順序"), { target: { value: "content_first" } });
-    const sequence = screen.getByText("學生操作順序").parentElement?.querySelector("ol");
-    expect(sequence?.firstElementChild?.textContent).toContain("閱讀教材");
-    expect(sequence?.textContent).toContain("查看互動教材");
+    expect(screen.getByText("先閱讀教材，答對理解檢查後完成關卡。")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "儲存變更" })[0]);
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.update.mock.calls[0][0]).toMatchObject({
@@ -296,7 +293,7 @@ describe("lesson editor experience", () => {
     });
   });
 
-  it("saves an open discussion with a prompt alone and previews its completion", async () => {
+  it("saves an open discussion with a prompt alone and describes its completion", async () => {
     mocks.select.mockResolvedValue({
       data: [{
         ...lesson,
@@ -312,7 +309,7 @@ describe("lesson editor experience", () => {
     expect(challengeType.value).toBe("standard");
     fireEvent.change(challengeType, { target: { value: "discussion" } });
     expect(screen.queryByLabelText("答案")).toBeNull();
-    expect(screen.getByText("提交自己的觀點，完成關卡")).toBeTruthy();
+    expect(screen.getByText(/提交自己的觀點後完成關卡/)).toBeTruthy();
     const prompt = screen.getByLabelText("核心問題");
     const save = screen.getAllByRole("button", { name: "儲存變更" })[0];
     fireEvent.change(prompt, { target: { value: "   " } });
