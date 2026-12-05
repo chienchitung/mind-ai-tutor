@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useParams, useRouter } from 'next/navigation';
@@ -15,6 +16,7 @@ import {
   ChevronRight,
   Trash2,
   ListChecks,
+  ClipboardList,
   Maximize,
   Users,
   BarChart3,
@@ -1091,6 +1093,12 @@ export default function PresenterPage() {
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>
+              <Button asChild variant="outline" className="h-10 px-3">
+                <Link href={`/live/sessions/${params.id}/surveys`} target="_blank" rel="noopener">
+                  <ClipboardList className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {language === 'zh-TW' ? '課堂問卷' : 'Surveys'}
+                </Link>
+              </Button>
               <LectureRecordingPanel
                 sessionId={params.id}
                 sessionTitle={data.title}

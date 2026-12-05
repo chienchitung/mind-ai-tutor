@@ -22,6 +22,7 @@ import {
 } from '@/components/live/LiveSessionUI';
 import { Textarea } from '@/components/ui/textarea';
 import { usePresentationSnapshot } from '@/components/live/usePresentationSnapshot';
+import { LiveSurveyLinks } from '@/components/live/LiveSurveyLinks';
 import { phaseLabel } from '@/lib/live-presentation';
 import { supabase } from '@/lib/supabase';
 import { useLanguage } from '@/app/contexts/LanguageContext';
@@ -592,6 +593,7 @@ export default function AudiencePage() {
               {t('live_ended_deck_link')}
             </a>
           )}
+          <LiveSurveyLinks key={code} code={code} />
           <Button asChild>
             <Link href="/live">{t('live_leave_session')}</Link>
           </Button>
@@ -625,6 +627,7 @@ export default function AudiencePage() {
             )}
           </div>
         </div>
+        <LiveSurveyLinks key={code} code={code} />
         {data.recording && (
           <p
             role="status"

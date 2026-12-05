@@ -1,6 +1,10 @@
 "use client";
 import { useEffect, useRef } from "react";
 export function JoinQRCode({ code }: { code: string }) {
+  return <LiveQRCode path={`/live/${code}`} label="Scan to join / 掃碼加入" size={72} />;
+}
+
+export function LiveQRCode({ path, label, size }: { path: string; label: string; size: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let cancelled = false;
@@ -11,8 +15,8 @@ export function JoinQRCode({ code }: { code: string }) {
           void qr
             .toCanvas(
               canvas.current,
-              `${window.location.origin}/live/${code}`,
-              { width: 72, margin: 1, errorCorrectionLevel: "M" },
+              new URL(path, window.location.origin).href,
+              { width: size, margin: 1, errorCorrectionLevel: "M" },
             )
             .catch(() => {});
       })
@@ -20,13 +24,14 @@ export function JoinQRCode({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [path, size]);
   return (
     <canvas
       ref={canvas}
       role="img"
-      aria-label="Scan to join / 掃碼加入"
-      className="h-[72px] w-[72px] shrink-0 rounded bg-white"
+      aria-label={label}
+      style={{ width: size, height: size }}
+      className="shrink-0 rounded bg-white"
     />
   );
 }
