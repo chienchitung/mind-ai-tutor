@@ -41,6 +41,8 @@ function HeroArtwork({ template }: { template: GameVisualTemplate }) {
     'forest-camp': { src: '/template-art/forest-camp-hero.webp', caption: '慢慢探索，也能走得很遠' },
     'arcane-archive': { src: '/template-art/arcane-archive-hero.webp', caption: '翻開知識，解鎖新的篇章' },
     'orbital-lab': { src: '/template-art/orbital-lab-hero.webp', caption: '啟動研究，連結每個新發現' },
+    'city-district': { src: '/template-art/city-district-hero.webp', caption: '沿著街區，把問題解開' },
+    'story-gallery': { src: '/template-art/story-gallery-hero.webp', caption: '循著展品，拼出自己的觀點' },
   }
   const selectedArtwork = artwork[template]
   return <div className="quest-hero-art" aria-hidden="true">
@@ -69,15 +71,18 @@ export function QuestHome(props: QuestHomeProps) {
   const template = gameVisualTemplate(game?.settings.theme)
   const mentor = mentorForTemplate(template)
   const experience = experienceForTemplate(template)
-  // The 3D island is an alternative view of the same route; the 2D map stays the default.
+  // Follow a saved view preference before applying the template's default.
   const viewKey = `quest-map-view:${gameId || 'legacy'}`
+  const defaultView = template === 'city-district' || template === 'story-gallery' ? 'island' : 'route'
   const [view, setView] = useState<'route' | 'island'>('route')
   const [islandReady, setIslandReady] = useState(false)
   useEffect(() => {
     if (!islandSupports(lessons.length) || !webglAvailable()) { setIslandReady(false); return }
     setIslandReady(true)
-    try { if (window.localStorage.getItem(viewKey) === 'island') setView('island') } catch { /* preference only */ }
-  }, [viewKey, lessons.length])
+    let savedView: string | null = null
+    try { savedView = window.localStorage.getItem(viewKey) } catch { /* preference only */ }
+    setView(savedView === 'route' || savedView === 'island' ? savedView : defaultView)
+  }, [viewKey, lessons.length, defaultView])
   const chooseView = (next: 'route' | 'island') => {
     setView(next)
     try { window.localStorage.setItem(viewKey, next) } catch { /* preference only */ }
@@ -119,7 +124,7 @@ export function QuestHome(props: QuestHomeProps) {
           <div className="quest-section-heading"><div><span className="quest-kicker">{experience.home.journeyKicker}</span><h2 id="map-title">{experience.home.journeyTitle}</h2></div><span className="quest-small-label">{template === 'orbital-lab' && <i className="quest-live-signal" aria-hidden="true" />}{!lessons.length ? '尚未設定內容' : allDone ? experience.home.completeTitle : `目前第 ${Math.max(currentIndex + 1, 1)} / ${lessons.length} ${experience.home.journeyUnit}`}</span>
             {islandReady && <div className="quest-view-toggle" role="group" aria-label="地圖顯示方式">
               <button type="button" aria-pressed={!showIsland} onClick={() => chooseView('route')}>路線圖</button>
-              <button type="button" aria-pressed={showIsland} onClick={() => chooseView('island')}>3D 島嶼</button>
+              <button type="button" aria-pressed={showIsland} onClick={() => chooseView('island')}>{defaultView === 'island' ? '3D 地圖' : '3D 島嶼'}</button>
             </div>}</div>
           {!signedIn && <p className="quest-map-note">先點選「開始學習」登入，再依序進入關卡。</p>}
           {showIsland ? <IslandMap template={template} gameId={gameId} lessons={lessons} completedLessons={completedLessons} signedIn={signedIn} href={href} onUnavailable={() => { setIslandReady(false); setView('route') }} /> : <ol className="quest-path">

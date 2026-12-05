@@ -1,4 +1,4 @@
-import type { GameMission, GameTheme, GameVisualTemplate } from '../types/game'
+import { GAME_VISUAL_TEMPLATES, type GameMission, type GameTheme, type GameVisualTemplate } from '../types/game'
 import type { Lesson } from '../types/lesson'
 
 export const missionLimits = { scenario: 600, objective: 200, mentorMessage: 300, completionMessage: 300 } as const
@@ -26,13 +26,14 @@ export function missionObjective(lesson: Lesson) {
 export function gameThemeStyle(theme?: GameTheme): Record<string, string> {
   // Accept only hex colors, never arbitrary CSS from public configuration.
   const color = (value: unknown, fallback: string) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : fallback
-  return { '--quest-primary': color(theme?.primaryColor, '#1764d8'), '--quest-accent': color(theme?.accentColor, '#0f8a91') }
+  const [primary, accent] = theme?.template === 'city-district' ? ['#276854', '#965635']
+    : theme?.template === 'story-gallery' ? ['#684736', '#386864'] : ['#1764d8', '#0f8a91']
+  return { '--quest-primary': color(theme?.primaryColor, primary), '--quest-accent': color(theme?.accentColor, accent) }
 }
 
 export function gameVisualTemplate(theme?: GameTheme): GameVisualTemplate {
-  const templates: GameVisualTemplate[] = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab']
   const template = theme?.template
-  return template && templates.includes(template) ? template : 'discovery'
+  return template && GAME_VISUAL_TEMPLATES.includes(template) ? template : 'discovery'
 }
 
 export function gameBrandKind(label: string, isLegacy: boolean) {

@@ -54,13 +54,14 @@ interface IslandSceneProps {
 const PLAYER_HEIGHT = 2
 const CAMERA_FOV = 42
 const MODEL_URLS = ISLAND_MODELS.map(name => gameAssetPath(`/island/kenney/${name}.glb`))
+const NO_MODEL_URLS: string[] = []
 const hex = (value: number) => `#${value.toString(16).padStart(6, '0')}`
 
-function useIslandModels(): IslandModels {
+function useIslandModels(procedural: boolean): IslandModels {
   // No Draco or meshopt: the Kenney models are plain glTF. The meshopt decoder is WebAssembly,
   // which the game's content security policy (no 'unsafe-eval') would refuse to start.
-  const gltfs = useGLTF(MODEL_URLS, false, false)
-  return useMemo(() => Object.fromEntries(ISLAND_MODELS.map((name, i) => [name, markShared(gltfs[i].scene)])) as IslandModels, [gltfs])
+  const gltfs = useGLTF(procedural ? NO_MODEL_URLS : MODEL_URLS, false, false)
+  return useMemo(() => Object.fromEntries(gltfs.map((model, i) => [ISLAND_MODELS[i], markShared(model.scene)])) as IslandModels, [gltfs])
 }
 
 function Sea({ template, reduceMotion }: { template: GameVisualTemplate; reduceMotion: boolean }) {
@@ -126,7 +127,8 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
   const walkTo = movement.to
   const theme = ISLAND_THEMES[template]
   const layout = LAYOUT_FOR_TEMPLATE[template]
-  const models = useIslandModels()
+  const procedural = layout === 'streets' || layout === 'exhibits'
+  const models = useIslandModels(procedural)
   const land = useMemo(() => buildLand(theme, layout, models), [theme, layout, models])
   useEffect(() => () => land.dispose(), [land])
   // Rebuilt only when a lesson's state changes, not on every render
@@ -262,7 +264,8 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
   })
 
   const current = stops.findIndex(stop => stop.status === 'current')
-  const currentSpot = current >= 0 ? land.spots[current] : null
+  const currentSpot = current < 0 ? null : land.spots[current]
+  const currentMarker = currentSpot && procedural ? standPoint(currentSpot, layout) : currentSpot
 
   return <>
     <color attach="background" args={[theme.sky]} />
@@ -298,12 +301,12 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
         : <meshStandardMaterial color={hex(theme.lake ?? 0x74c6cc)} roughness={0.3} />}
     </mesh>}
     <primitive object={route.root} />
-    {currentSpot && <>
-      <mesh ref={ring} rotation-x={-Math.PI / 2} position={[currentSpot.x, currentSpot.y + 0.06, currentSpot.z]}>
+    {currentMarker && <>
+      <mesh ref={ring} rotation-x={-Math.PI / 2} position={[currentMarker.x, currentMarker.y + 0.06, currentMarker.z]}>
         <ringGeometry args={[0.85, 1.05, 32]} />
         <meshBasicMaterial color={theme.ring} transparent opacity={0.85} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
-      <Sparkles count={18} scale={[2, 2, 2]} position={[currentSpot.x, currentSpot.y + 1, currentSpot.z]} size={4} speed={reduceMotion ? 0 : 0.6} color={hex(theme.ring)} />
+      <Sparkles count={18} scale={[2, 2, 2]} position={[currentMarker.x, currentMarker.y + 1, currentMarker.z]} size={4} speed={reduceMotion ? 0 : 0.6} color={hex(theme.ring)} />
     </>}
     <primitive object={player.root} />
     {celebrate !== null && !reduceMotion && land.spots[celebrate] && <Confetti at={land.spots[celebrate]} colors={confettiColors} startedAt={celebratedAt} />}

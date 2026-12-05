@@ -1,5 +1,5 @@
 /** The pictures taken of every template's game home. */
-export const TEMPLATES = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab']
+export const TEMPLATES = ['discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab', 'city-district', 'story-gallery']
 
 const VIEWPORTS = {
   desktop: { width: 1280, height: 900 },

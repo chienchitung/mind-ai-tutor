@@ -4,7 +4,7 @@ type LessonRole = 'intro' | 'standard' | 'final' | undefined
 
 export interface TemplateExperience {
   home: {
-    layout: 'route' | 'build-board' | 'level-select' | 'trail' | 'chapter-index' | 'mission-control'
+    layout: 'route' | 'build-board' | 'level-select' | 'trail' | 'chapter-index' | 'mission-control' | 'district-map' | 'exhibit-guide'
     eyebrow: string
     journeyKicker: string
     journeyTitle: string
@@ -65,6 +65,44 @@ export const TEMPLATE_EXPERIENCES: Record<GameVisualTemplate, TemplateExperience
   'orbital-lab': {
     home: { layout:'mission-control', eyebrow:'MISSION CONTROL ONLINE', journeyKicker:'FLIGHT PLAN', journeyTitle:'任務控制中心', journeyUnit:'個模組', journeyLink:'開啟任務控制', currentKicker:'ACTIVE MODULE', currentTitle:'目前任務模組', leaderboardKicker:'MISSION TELEMETRY', leaderboardTitle:'航程完成遙測', leaderboardDescription:'查看所有研究員完成任務航程的時間訊號', recordTitle:'任務遙測紀錄', emptyRecord:'完成第一個模組後，驗證資料會寫入遙測紀錄。', completeTitle:'任務航程完成！', completeMessage:'檢查研究紀錄，確認每個結論都有資料與推理支持。', footerCode:'SCAN · HYPOTHESIZE · VERIFY', footerMessage:'讀取資料，建立假設，用證據完成驗證。', stopLabel:sequence('模組','發射前檢查','最終航段') },
     lesson: { homeLabel:'返回控制中心', introLabel:'系統檢查', levelLabel:number => `模組 ${String(number).padStart(2, '0')}`, contentTab:'研究資料', practiceTab:'核心任務', interactiveTab:'模擬艙', challengeKicker:'ACTIVE EXPERIMENT', challengeTitle:'核心實驗', finalKicker:'FINAL ORBIT', finalTitle:'最終航段', storyLabel:'任務簡報與奧比分析' },
+  },
+  'city-district': {
+    home: {
+      layout: 'district-map', eyebrow: 'EXPLORE THE DISTRICT', journeyKicker: 'DISTRICT MAP',
+      journeyTitle: '城市街區地圖', journeyUnit: '站', journeyLink: '打開街區地圖',
+      currentKicker: 'NEXT STOP', currentTitle: '下一站街區任務',
+      leaderboardKicker: 'DISTRICT RECORDS', leaderboardTitle: '街區完成紀錄',
+      leaderboardDescription: '查看學習者完成街區任務的時間',
+      recordTitle: '街區足跡', emptyRecord: '完成第一站後，這裡就會留下你的街區足跡。',
+      completeTitle: '街區任務完成！', completeMessage: '想想哪一個解法能用在你熟悉的生活情境。',
+      footerCode: 'OBSERVE · PLAN · APPLY', footerMessage: '從生活裡的問題出發，試著提出可行的做法。',
+      stopLabel: sequence('站點', '廣場 · 出發指引', '街區 · 綜合任務'),
+    },
+    lesson: {
+      homeLabel: '返回街區地圖', introLabel: '出發指引', levelLabel: number => `站點 ${number}`,
+      contentTab: '街區資料', practiceTab: '街區任務', interactiveTab: '情境實作',
+      challengeKicker: 'DISTRICT TASK', challengeTitle: '街區任務',
+      finalKicker: 'FINAL DISTRICT TASK', finalTitle: '街區綜合任務', storyLabel: '街區情境與阿岑提示',
+    },
+  },
+  'story-gallery': {
+    home: {
+      layout: 'exhibit-guide', eyebrow: 'FOLLOW THE EXHIBITS', journeyKicker: 'EXHIBITION GUIDE',
+      journeyTitle: '故事展館導覽', journeyUnit: '站', journeyLink: '查看展館導覽',
+      currentKicker: 'NEXT EXHIBIT', currentTitle: '下一站展品任務',
+      leaderboardKicker: 'GALLERY RECORDS', leaderboardTitle: '展館完成紀錄',
+      leaderboardDescription: '查看學習者完成展館任務的時間',
+      recordTitle: '參觀筆記', emptyRecord: '完成第一站後，這裡就會留下你的參觀紀錄。',
+      completeTitle: '展館導覽完成！', completeMessage: '回頭比較你最初的想法，看看是哪些線索讓你的觀點改變。',
+      footerCode: 'READ · COMPARE · EXPLAIN', footerMessage: '細讀線索，比較觀點，說明你做判斷的理由。',
+      stopLabel: sequence('展品', '前廳 · 入館導覽', '展館 · 綜合任務'),
+    },
+    lesson: {
+      homeLabel: '返回展館導覽', introLabel: '入館導覽', levelLabel: number => `展品 ${number}`,
+      contentTab: '展品資料', practiceTab: '觀點任務', interactiveTab: '互動展品',
+      challengeKicker: 'GALLERY TASK', challengeTitle: '觀點任務',
+      finalKicker: 'FINAL GALLERY TASK', finalTitle: '展館綜合任務', storyLabel: '展品背景與小禾提示',
+    },
   },
 }
 

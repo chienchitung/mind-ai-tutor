@@ -1,7 +1,7 @@
 import type { GameVisualTemplate } from '../../types/game'
 
 /** Island shape of each template; the route and the land are generated from it. */
-export type IslandLayout = 'archipelago' | 'plates' | 'hexes' | 'lake' | 'floaters' | 'station'
+export type IslandLayout = 'archipelago' | 'plates' | 'hexes' | 'lake' | 'floaters' | 'station' | 'streets' | 'exhibits'
 
 export const LAYOUT_FOR_TEMPLATE: Record<GameVisualTemplate, IslandLayout> = {
   discovery: 'archipelago',
@@ -10,6 +10,8 @@ export const LAYOUT_FOR_TEMPLATE: Record<GameVisualTemplate, IslandLayout> = {
   'forest-camp': 'lake',
   'arcane-archive': 'floaters',
   'orbital-lab': 'station',
+  'city-district': 'streets',
+  'story-gallery': 'exhibits',
 }
 
 /** The island has room for this many stops; longer games keep the route map. */
@@ -47,10 +49,24 @@ const ARCHIPELAGO: [number, number][] = [
   [3.2, -5.2], [5.8, -6.8], [4.2, -9.4], [1, -10.2],
 ]
 
+const WALKABLE_ROWS = [
+  [-6.4, -3.2, 0, 3.2, 6.4],
+  [6.4, 2.15, -2.15, -6.4],
+  [-6.4, -2.15, 2.15, 6.4],
+  [6.4, 2.15, -2.15, -6.4],
+] as const
+
+export const FLOOR_DEPTH = { streets: 6, exhibits: 5 } as const
+export const FLOOR_WIDTH = 18.4
+export const AISLE_OFFSET = 1.45
+
 function spotAt(layout: IslandLayout, i: number): IslandSpot {
   const region = regionOf(i)
   const j = i - REGION_START[region]
   switch (layout) {
+    case 'streets':
+    case 'exhibits':
+      return { x: WALKABLE_ROWS[region][j], z: 8 - region * FLOOR_DEPTH[layout], y: 0.46, region }
     case 'plates': { // stepped baseplates; the route snakes up row by row
       const rows: [number, number[]][] = [[8, [-5, -2.5, 0, 2.5, 5]], [4.5, [5, 2.5, 0, -2.5]], [1, [-2.5, 0, 2.5, 5]], [-2.5, [5, 2.5, 0, -2.5]]]
       return { x: rows[region][1][j], z: rows[region][0], y: [0.4, 0.9, 1.4, 1.9][region], region }

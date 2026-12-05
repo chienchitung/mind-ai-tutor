@@ -162,6 +162,27 @@ const OUTFITS: Record<GameVisualTemplate, Outfit> = {
       body.add(mesh(sphere(0.035, 8), glow(0xff7a59), -0.08, 0.9, -0.35), mesh(sphere(0.035, 8), glow(0x5ce0ff), 0.08, 0.9, -0.35))
     },
   },
+  'city-district': {
+    top: 0x307660, bottom: 0x394c49, shoes: 0x815838, hair: 0x3f3028,
+    dress: ({ solid, mesh, box, cyl }, { body, head, armR }) => {
+      const cap = solid(0xb86c4a)
+      head.add(mesh(cyl(0.235, 0.27, 0.115, 18), cap, 0.198), mesh(cyl(0.15, 0.15, 0.022, 16), cap, 0.155, 0.225))
+      body.add(mesh(box(0.075, 0.1, 0.026), solid(0xe8c67f), -0.095, 0.83, 0.182))
+      armR.add(mesh(box(0.21, 0.28, 0.035), solid(0xbd9167), 0.03, -0.36, 0.13), mesh(box(0.17, 0.23, 0.015), solid(0xf3e6c9), 0.03, -0.36, 0.15))
+    },
+  },
+  'story-gallery': {
+    top: 0x995840, bottom: 0x334e4f, shoes: 0x634939, hair: 0x573828,
+    dress: ({ solid, mesh, box, sphere }, { body, head, armR }) => {
+      const frames = solid(0x4a3b2d)
+      for (const x of [-0.086, 0.086]) {
+        head.add(mesh(new THREE.TorusGeometry(0.057, 0.008, 6, 16), frames, x, -0.012, 0.263))
+      }
+      head.add(mesh(box(0.065, 0.014, 0.017), frames, 0, -0.007, 0.27), mesh(sphere(0.115), solid(0x573828), 0, 0.222, -0.14))
+      body.add(mesh(box(0.085, 0.068, 0.022), solid(0xe6c48d), -0.092, 0.82, 0.18))
+      armR.add(mesh(box(0.21, 0.23, 0.062), solid(0x386864), 0.04, -0.36, 0.1))
+    },
+  },
 }
 
 export function buildPlayer(template: GameVisualTemplate): IslandCharacter {

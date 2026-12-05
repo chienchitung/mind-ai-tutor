@@ -19,7 +19,7 @@ import { islandSummary, stopForKey } from '../../lib/island/keyboard'
 const IslandScene = dynamic(() => import('./IslandScene'), { ssr: false, loading: () => <IslandLoading /> })
 
 function IslandLoading() {
-  return <div className="island-loading" role="status">島嶼載入中…</div>
+  return <div className="island-loading" role="status">3D 地圖載入中…</div>
 }
 
 const HINT_KEY = 'quest-island-hint:dismissed'
@@ -28,7 +28,7 @@ const HINT_KEY = 'quest-island-hint:dismissed'
  * How to move around the island: shown until the student closes it, then one tap away behind a
  * help button. The keyboard line only appears on devices with a mouse (a keyboard is likely).
  */
-function IslandHint({ fullscreen }: { fullscreen: boolean }) {
+function IslandHint({ fullscreen, name }: { fullscreen: boolean; name: string }) {
   const [open, setOpen] = useState(() => {
     try { return window.localStorage.getItem(HINT_KEY) !== '1' } catch { return true }
   })
@@ -36,8 +36,8 @@ function IslandHint({ fullscreen }: { fullscreen: boolean }) {
     setOpen(false)
     try { window.localStorage.setItem(HINT_KEY, '1') } catch { /* preference only */ }
   }
-  if (!open) return <button type="button" className="island-hint-toggle" aria-label="島嶼操作說明" aria-expanded={false} onClick={() => setOpen(true)}><CircleHelp size={18} aria-hidden="true" /></button>
-  return <div className="island-hint" role="note" aria-label="島嶼操作說明">
+  if (!open) return <button type="button" className="island-hint-toggle" aria-label={`${name}操作說明`} aria-expanded={false} onClick={() => setOpen(true)}><CircleHelp size={18} aria-hidden="true" /></button>
+  return <div className="island-hint" role="note" aria-label={`${name}操作說明`}>
     {fullscreen ? <>
       <p className="island-hint-pointer">將游標移到關卡標記查看資訊，點選已開放的關卡開始任務。</p>
       <p className="island-hint-touch">點一下關卡標記查看資訊，再點同一個已開放的關卡開始任務。</p>
@@ -285,16 +285,18 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
   if (!selectedStop) return null
   const { lesson, done, unlocked, active, label, status, lockReason } = selectedStop
   const previewStop = fullscreen && preview ? describeStop(preview.index) : null
+  const mapName = template === 'city-district' || template === 'story-gallery' ? '3D 地圖' : '島嶼'
+  const mapTitle = mapName === '島嶼' ? '島嶼地圖' : mapName
 
   return <div ref={mapRef} className={`island-map${fullscreen === 'viewport' ? ' is-viewport-fullscreen' : ''}`}
     role={fullscreen === 'viewport' ? 'dialog' : undefined}
     aria-modal={fullscreen === 'viewport' ? true : undefined}
-    aria-label={fullscreen === 'viewport' ? '全螢幕島嶼地圖' : undefined}>
-    <div className="island-stage" role="group" aria-label="島嶼地圖" aria-describedby={summaryId}
+    aria-label={fullscreen === 'viewport' ? `全螢幕${mapTitle}` : undefined}>
+    <div className="island-stage" role="group" aria-label={mapTitle} aria-describedby={summaryId}
       onPointerDown={event => {
         if (preview?.source === 'touch' && event.target instanceof Node && !preview.marker.contains(event.target)) setPreview(null)
       }}>
-      <p id={summaryId} className="island-sr-only">{islandSummary(lessons.length, lessons.filter(l => completedLessons.includes(l.lesson_id)).length, currentIndex >= 0 ? `${experience.home.stopLabel(lessons[currentIndex].role, lessons[currentIndex].number)}：${lessons[currentIndex].title}` : null)}</p>
+      <p id={summaryId} className="island-sr-only">{islandSummary(lessons.length, lessons.filter(l => completedLessons.includes(l.lesson_id)).length, currentIndex >= 0 ? `${experience.home.stopLabel(lessons[currentIndex].role, lessons[currentIndex].number)}：${lessons[currentIndex].title}` : null, mapTitle)}</p>
       <IslandBoundary onError={onUnavailable}>
         <Suspense fallback={<IslandLoading />}>
           <IslandScene template={template} stops={stops} selected={selected} movement={movement}
@@ -310,11 +312,11 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
         </Suspense>
       </IslandBoundary>
       <button type="button" className="island-control island-fullscreen" onClick={() => void toggleFullscreen()}
-        aria-label={fullscreen ? '退出島嶼全螢幕' : '全螢幕顯示島嶼'}>
+        aria-label={fullscreen ? `退出${mapName}全螢幕` : `全螢幕顯示${mapName}`}>
         {fullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
         <span>{fullscreen ? '退出全螢幕' : '全螢幕'}</span>
       </button>
-      <IslandHint fullscreen={Boolean(fullscreen)} />
+      <IslandHint fullscreen={Boolean(fullscreen)} name={mapName} />
       {preview && previewStop && <IslandPreviewCard id={tooltipId} marker={preview.marker}>
         <div className="island-marker-preview-heading">
           <span className="quest-kicker">{previewStop.label}</span>
@@ -328,7 +330,7 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
       <div className="island-unlock-region" role="status">
         {cheered && celebrate !== null && <p className="island-unlock"><PartyPopper size={18} aria-hidden="true" />新關卡解鎖：{lessons[celebrate]?.title}</p>}
       </div>
-      <ol className="island-regions" aria-label="島嶼區域">
+      <ol className="island-regions" aria-label={`${mapName}區域`}>
         {theme.regions.map((name, region) => {
           const open = lessons.some((_, index) => regionOf(index) === region)
           return <li key={name} className={open ? 'is-open' : undefined}>{name}<span>{open ? '已開放' : '待更多關卡'}</span></li>

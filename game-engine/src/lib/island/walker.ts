@@ -1,5 +1,5 @@
 import type { IslandLayout, IslandSpot } from './layout'
-import { REGION_CENTERS, coastalHeight, regionOf } from './layout'
+import { AISLE_OFFSET, REGION_CENTERS, coastalHeight, regionOf } from './layout'
 
 export interface Point { x: number; y: number; z: number }
 
@@ -23,6 +23,11 @@ const ringLayout = (layout?: IslandLayout): layout is 'floaters' | 'station' => 
 /** Where the player stands at a stop: just in front of the building, toward the camera. */
 export function standPoint(spot: IslandSpot, layout?: IslandLayout): Point {
   if (ringLayout(layout)) return inward(spot, layout, 0.6)
+  if (layout === 'streets' || layout === 'exhibits') {
+    // The end of each aisle links to the next row along its outside edge.
+    const outside = Math.abs(spot.x) >= 6 ? Math.sign(spot.x) * 1.25 : 0
+    return { x: spot.x + outside, y: spot.y, z: spot.z + AISLE_OFFSET }
+  }
   if (layout === 'lake') {
     const angle = Math.atan2(-spot.z, -spot.x) + 0.08
     return { x: spot.x + Math.cos(angle) * 0.97, y: spot.y, z: spot.z + Math.sin(angle) * 0.97 }

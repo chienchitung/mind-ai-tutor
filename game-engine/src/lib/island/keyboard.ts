@@ -20,8 +20,8 @@ export function stopForKey(key: string, from: number, count: number): number | n
   return to === null || to === from ? null : to
 }
 
-/** A summary of the island for screen readers, read before the student reaches the stops. */
-export function islandSummary(total: number, done: number, current: string | null): string {
+/** A map summary for screen readers, read before the student reaches the stops. */
+export function islandSummary(total: number, done: number, current: string | null, title = '島嶼地圖'): string {
   const where = current === null ? '全部關卡都已完成' : `目前在「${current}」`
-  return `島嶼地圖共 ${total} 站，已完成 ${done} 站，${where}。聚焦 3D 畫面後，可用方向鍵移動角色。聚焦關卡標記後，可用方向鍵瀏覽關卡，並在下方卡片選擇前往或進入任務。`
+  return `${title}共 ${total} 站，已完成 ${done} 站，${where}。聚焦 3D 畫面後，可用方向鍵移動角色。聚焦關卡標記後，可用方向鍵瀏覽關卡。點選已開放的關卡即可進入任務。`
 }

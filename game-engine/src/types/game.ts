@@ -1,6 +1,10 @@
 import type { Lesson } from './lesson'
 
-export type GameVisualTemplate = 'discovery' | 'neo-brutal' | 'arcade' | 'forest-camp' | 'arcane-archive' | 'orbital-lab'
+export const GAME_VISUAL_TEMPLATES = [
+  'discovery', 'neo-brutal', 'arcade', 'forest-camp', 'arcane-archive', 'orbital-lab', 'city-district', 'story-gallery',
+] as const
+
+export type GameVisualTemplate = typeof GAME_VISUAL_TEMPLATES[number]
 
 export interface GameTheme {
   /** Visual presentation only; lessons, scoring and progress stay shared. */

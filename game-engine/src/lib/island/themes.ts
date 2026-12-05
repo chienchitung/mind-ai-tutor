@@ -1,8 +1,8 @@
 import type { GameVisualTemplate } from '../../types/game'
 
-export type IslandBuildingKind = 'hut' | 'block' | 'neon' | 'tent' | 'tower' | 'dome'
-export type IslandFinalKind = 'lighthouse' | 'stack' | 'castle' | 'summit' | 'spire' | 'rocket'
-export type IslandDecoration = 'tropical' | 'pine' | 'block' | 'neon' | 'crystal' | 'antenna'
+export type IslandBuildingKind = 'hut' | 'block' | 'neon' | 'tent' | 'tower' | 'dome' | 'city' | 'display'
+export type IslandFinalKind = 'lighthouse' | 'stack' | 'castle' | 'summit' | 'spire' | 'rocket' | 'civic' | 'forum'
+export type IslandDecoration = 'tropical' | 'pine' | 'block' | 'neon' | 'crystal' | 'antenna' | 'civic' | 'gallery'
 
 /**
  * How a template's island looks. Colours are taken from the template's illustration
@@ -99,6 +99,24 @@ export const ISLAND_THEMES: Record<GameVisualTemplate, IslandTheme> = {
     building: 'dome', final: 'rocket', decoration: 'antenna',
     hemi: [0xcbdcff, 0x455476, 1.12], sun: 1.31, sunColor: 0xffe9d7, fill: [0x659eff, 0.73], fogPuff: 0x5ce0ff, glow: true, stars: true,
   },
+  'city-district': {
+    regions: ['迎賓廣場', '商業街區', '社區綠地', '市政中心'],
+    sky: 0xd1e2d9, sea: 'void', seaColor: 0xd1e2d9,
+    grass: [0xabb9a3, 0xbdc5b1, 0x95ac95, 0xaabdb0], base: 0x5d786b,
+    roofs: [0xa9533c, 0x357971, 0x64814f, 0x3f6e72], wall: 0xeee0c7,
+    path: 0xe9dfc9, pathDone: 0xf8cb78, ring: 0xffdb89,
+    building: 'city', final: 'civic', decoration: 'civic',
+    hemi: [0xf4fff7, 0x7e8977, 1.09], sun: 1.46, sunColor: 0xffe0b3, fill: [0xd2ebf4, 0.36], fogPuff: 0xb8c4b8,
+  },
+  'story-gallery': {
+    regions: ['入館前廳', '線索展間', '觀點長廊', '故事圓桌'],
+    sky: 0xddd7c9, sea: 'void', seaColor: 0xddd7c9,
+    grass: [0xd7b994, 0xcaa87f, 0xdcbf99, 0xc5ac88], base: 0x766556,
+    roofs: [0x55766f, 0x9d5948, 0x577585, 0xa17841], wall: 0xf0e4d1,
+    path: 0xc4a486, pathDone: 0xf6d797, ring: 0xffd486,
+    building: 'display', final: 'forum', decoration: 'gallery',
+    hemi: [0xfff5df, 0x8d7564, 1.03], sun: 1.35, sunColor: 0xffe4bd, fill: [0xd3e8de, 0.45], fogPuff: 0xcab6a4,
+  },
 }
 
 export function islandThemeFor(template: GameVisualTemplate) {
@@ -122,4 +140,6 @@ export const DECORATION_MODELS: Record<IslandDecoration, IslandModelName[]> = {
   neon: [],
   crystal: ['statue_obelisk', 'statue_column', 'statue_ring'],
   antenna: [],
+  civic: [],
+  gallery: [],
 }
