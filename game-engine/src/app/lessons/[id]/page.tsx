@@ -1113,8 +1113,8 @@ export default function ExcelLearningPlatform({
           discussion,
           solved: hasCompletedLesson && !discussion ? { answer: lessonState.answer.trim(), explanation: currentExplanation } : undefined,
         }, newMessage.content),
+        gameId: gameDefinition?.id,
         gameTitle: gameDefinition?.title,
-        tutorPrompt: gameDefinition?.settings.tutorPrompt,
       };
       
       // Gemini now runs server-side (src/app/api/chat) so the API key never

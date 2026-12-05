@@ -57,7 +57,7 @@
 
 ### `digital_games`
 老師建立的「數位遊戲」活動本身，`id` 就是遊戲網址列的 `gameId`。`lesson_ids` 是關卡成員與順序的唯一來源。`settings`（jsonb）裡包含：
-- `theme.template`：6 種視覺樣板（discovery / neo-brutal / arcade / forest-camp / arcane-archive / orbital-lab）。
+- `theme.template`：8 種視覺樣板（discovery / neo-brutal / arcade / forest-camp / arcane-archive / orbital-lab / city-district / story-gallery）。
 - `tutorPrompt`：AI 助教的提示詞。
 - `rewards`：獎勵設定。
 - `lessonOverrides`：各關在這款遊戲裡的編號、角色（前導／一般／最終挑戰）、短摘要與任務情境。

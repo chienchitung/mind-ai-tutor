@@ -77,7 +77,7 @@ flowchart LR
 - **AI 助教 Ellis**：
   - 對話經由 game-engine 的 `/games/api/chat` 在伺服器端呼叫 Gemini，每台裝置每天有提問上限（`claim_game_chat_message`）。
   - 已連結身分的學生，訊息一送出就存進 `chat_messages`；完成關卡時，`attach_lesson_chat_messages` 再把這些訊息連到該次學習紀錄。
-- **視覺樣板**：`digital_games.settings.theme.template`，共 6 種：`discovery`、`neo-brutal`、`arcade`、`forest-camp`、`arcane-archive`、`orbital-lab`。換樣板只改外觀，不影響資料。
+- **視覺樣板**：`digital_games.settings.theme.template`，共 8 種：`discovery`、`neo-brutal`、`arcade`、`forest-camp`、`arcane-archive`、`orbital-lab`、`city-district`、`story-gallery`。換樣板只改外觀，不影響資料。
 
 ## 資料與權限模型
 
