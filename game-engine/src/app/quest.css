@@ -590,9 +590,12 @@
 .island-control:is(:disabled,[aria-disabled="true"]) { opacity:.65; cursor:default; }
 .island-control:focus-visible, .island-stop-list select:focus-visible { outline:3px solid var(--quest-primary); outline-offset:2px; }
 .island-fullscreen { position:absolute; top:12px; right:12px; z-index:36; min-height:40px; box-shadow:0 2px 8px #00000026; }
-.island-map:is(:fullscreen,.is-viewport-fullscreen) { grid-template-rows:minmax(150px,1fr) auto auto; gap:8px; width:100%; height:100%; margin:0; padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); background:#0d1b26; color:#eff8fb; overflow:auto; overscroll-behavior:contain; }
+.island-map:is(:fullscreen,.is-viewport-fullscreen) { grid-template-rows:minmax(0,1fr); gap:0; width:100%; height:100%; margin:0; padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); background:#0d1b26; color:#eff8fb; overflow:hidden; }
 .island-map.is-viewport-fullscreen { position:fixed; inset:0; z-index:100; height:100dvh; }
 .island-map:is(:fullscreen,.is-viewport-fullscreen) .island-stage { height:auto; min-height:0; }
+.island-map:is(:fullscreen,.is-viewport-fullscreen) .island-regions { pointer-events:none; }
+.island-marker-preview { position:absolute; top:0; left:0; z-index:34; visibility:hidden; width:min(17rem,calc(100% - 20px)); max-height:calc(100% - 20px); overflow:hidden; gap:8px; padding:12px 14px; box-shadow:0 8px 26px #09182850; overflow-wrap:anywhere; pointer-events:none; }
+.island-marker-preview-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; }
 .island-stop-list { display:grid; gap:3px; min-width:0; font-size:12px; font-weight:700; }
 .island-stop-list select { width:100%; padding:4px 6px; }
 @media (max-width:759px) {
@@ -626,8 +629,11 @@
 .island-hint { position:absolute; top:12px; left:12px; z-index:35; display:grid; gap:4px; max-width:min(300px, calc(100% - 140px)); padding:10px 12px; border-radius:12px; font-size:12.5px; line-height:1.5; color:#1d3436; background:#fffffff0; border:1px solid #00000018; box-shadow:0 4px 14px #0000002a; }
 .island-hint p { margin:0; }
 .island-hint kbd { display:inline-block; min-width:20px; padding:0 5px; border-radius:5px; border:1px solid #00000033; border-bottom-width:2px; font:inherit; font-size:11.5px; font-weight:700; text-align:center; background:#fff; }
-.island-hint-keys { display:none; }
-@media (hover:hover) and (pointer:fine) { .island-hint-keys { display:block; } }
+.island-hint-keys, .island-hint-pointer { display:none; }
+@media (hover:hover) and (pointer:fine) {
+  .island-hint-keys, .island-hint-pointer { display:block; }
+  .island-hint-touch { display:none; }
+}
 .island-hint-drag { color:#4d6567; }
 .island-hint-close { justify-self:end; display:inline-flex; align-items:center; gap:4px; margin-top:2px; padding:4px 10px; border-radius:999px; border:1px solid var(--quest-primary); font:inherit; font-size:12px; font-weight:700; color:var(--quest-primary); background:transparent; cursor:pointer; }
 .island-hint-toggle { position:absolute; top:12px; left:12px; z-index:35; display:grid; place-items:center; width:34px; height:34px; border-radius:999px; border:1px solid #00000018; color:#1d3436; background:#fffffff0; box-shadow:0 2px 8px #00000026; cursor:pointer; }
