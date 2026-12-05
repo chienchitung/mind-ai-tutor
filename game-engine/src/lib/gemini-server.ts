@@ -1,13 +1,9 @@
+import 'server-only';
 import { GoogleGenAI } from '@google/genai';
 import type { ChatContext } from './tutor-context';
 
-// Server-only by convention (no 'server-only' package in this app's
-// dependencies to enforce it at build time): this module must never be
-// imported from a 'use client' component, or GEMINI_API_KEY would end up
-// bundled into the browser JS - exactly the bug this module replaces (the
-// old src/lib/gemini.ts took the key from NEXT_PUBLIC_GEMINI_API_KEY,
-// readable straight out of the shipped JS by anyone, no login required).
-// Only src/app/api/chat/route.ts (a server-only route handler) imports it.
+// Enforced server-only so GEMINI_API_KEY can never be accidentally bundled into
+// client JS. Only src/app/api/chat/route.ts imports this module.
 
 const LEGACY_EXCEL_SYSTEM_PROMPT = `
 你是一位友善、樂於助人的 Microsoft Excel 教師，專注於解答 Excel 相關問題。請用繁體中文回答問題。請務必使用繁體中文，並避免使用簡體字。

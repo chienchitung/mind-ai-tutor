@@ -9,7 +9,6 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { PageLoader } from '@/components/ui/page-state';
 import { Download, Upload, FileDown, Plus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import ExcelJS from 'exceljs';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/app/contexts/LanguageContext';
 import { useTranslation } from '@/lib/translations';
@@ -77,6 +76,7 @@ export default function StudentsPage() {
 
   async function exportToExcel() {
     try {
+      const ExcelJS = (await import('exceljs')).default;
       const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet(t('students'));
 
@@ -132,6 +132,7 @@ export default function StudentsPage() {
   }
 
   async function downloadImportTemplate() {
+    const ExcelJS = (await import('exceljs')).default;
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet(t('students'));
 
@@ -169,6 +170,7 @@ export default function StudentsPage() {
 
     setImporting(true);
     try {
+      const ExcelJS = (await import('exceljs')).default;
       const buffer = await file.arrayBuffer();
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(buffer);

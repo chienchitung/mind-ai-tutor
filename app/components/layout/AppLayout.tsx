@@ -92,8 +92,8 @@ export function AppLayout({ children }: AppLayoutProps) {
     // 檢查身份驗證狀態
     const checkAuth = async () => {
       try {
-        const { createClient } = await import('@/lib/supabase-server');
-        const supabase = createClient();
+        const { supabase: getSupabase } = await import('@/lib/supabase');
+        const supabase = getSupabase();
         
         // 檢查會話
         const { data: { session } } = await supabase.auth.getSession();

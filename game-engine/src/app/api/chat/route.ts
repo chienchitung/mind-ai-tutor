@@ -86,6 +86,31 @@ async function readBoundedJson(request: Request): Promise<unknown> {
   }
 }
 
+const MAX_TUTOR_PROMPT_CHARS = 16_000;
+const PROMPT_CACHE_TTL_MS = 60_000;
+const tutorPromptCache = new Map<string, { tutorPrompt?: string; expiresAt: number }>();
+
+async function resolveTrustedTutorPrompt(gameId: string): Promise<string | undefined> {
+  const now = Date.now();
+  const cached = tutorPromptCache.get(gameId);
+  if (cached && cached.expiresAt > now) return cached.tutorPrompt;
+
+  const { data, error } = await supabase.rpc('get_public_game_manifest', { p_game_id: gameId });
+  if (error || !isRecord(data)) return undefined;
+
+  const settings = isRecord(data.settings) ? data.settings : null;
+  const rawPrompt = typeof settings?.tutorPrompt === 'string' ? settings.tutorPrompt.trim() : '';
+  const tutorPrompt = rawPrompt ? rawPrompt.slice(0, MAX_TUTOR_PROMPT_CHARS) : undefined;
+
+  if (tutorPromptCache.size >= 200) {
+    tutorPromptCache.forEach((entry, key) => {
+      if (entry.expiresAt <= now) tutorPromptCache.delete(key);
+    });
+  }
+  tutorPromptCache.set(gameId, { tutorPrompt, expiresAt: now + PROMPT_CACHE_TTL_MS });
+  return tutorPrompt;
+}
+
 function parsePayload(value: unknown): { message: string; image?: string; context?: ChatContext; deviceId: string } | null {
   if (!isRecord(value)) return null;
   const message = typeof value.message === 'string' ? value.message.trim() : '';
@@ -114,15 +139,17 @@ function parsePayload(value: unknown): { message: string; image?: string; contex
       return { content: item.content, isUser: item.isUser };
     });
     if (history.some(item => item === null)) return null;
+    const gameId = value.context.gameId;
     const gameTitle = value.context.gameTitle;
-    const tutorPrompt = value.context.tutorPrompt;
-    if ((gameTitle !== undefined && (typeof gameTitle !== 'string' || gameTitle.length > 200)) ||
-      (tutorPrompt !== undefined && (typeof tutorPrompt !== 'string' || tutorPrompt.length > 16_000))) return null;
+    if ((gameId !== undefined && (typeof gameId !== 'string' || !UUID_RE.test(gameId))) ||
+      (gameTitle !== undefined && (typeof gameTitle !== 'string' || gameTitle.length > 200))) return null;
+    // Never accept client-supplied tutorPrompt: system instructions must come
+    // from the database via gameId so anonymous callers cannot override Ellis.
     context = {
       context: history as ChatContext['context'],
       lessonInfo: value.context.lessonInfo,
+      ...(typeof gameId === 'string' ? { gameId } : {}),
       ...(typeof gameTitle === 'string' ? { gameTitle } : {}),
-      ...(typeof tutorPrompt === 'string' ? { tutorPrompt } : {}),
     };
   }
   return { message, image, context, deviceId };
@@ -146,7 +173,14 @@ export async function POST(request: Request) {
         return fail(quota.data === 'DAILY_LIMIT' ? 'DAILY_LIMIT' : 'QUOTA_NOT_CONFIGURED', quota.data === 'DAILY_LIMIT' ? 429 : 503);
       }
     }
-    const response = await getChatResponse(payload.message, payload.context, payload.image);
+    let resolvedContext = payload.context;
+    if (resolvedContext?.gameId) {
+      const tutorPrompt = await resolveTrustedTutorPrompt(resolvedContext.gameId);
+      if (tutorPrompt) {
+        resolvedContext = { ...resolvedContext, tutorPrompt };
+      }
+    }
+    const response = await getChatResponse(payload.message, resolvedContext, payload.image);
     return NextResponse.json({ response }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (error instanceof Error && error.message === 'PAYLOAD_TOO_LARGE') return fail('PAYLOAD_TOO_LARGE', 413);

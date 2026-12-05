@@ -1,6 +1,5 @@
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { getServerClient } from '@/lib/supabase-server';
 import { safeRedirectPath } from './safe-redirect';
 
 export const dynamic = 'force-dynamic';
@@ -16,24 +15,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(new URL('/auth/auth-code-error', request.url));
   }
 
-  const cookieStore = await cookies();
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        get(name) {
-          return cookieStore.get(name)?.value;
-        },
-        set(name, value, options) {
-          cookieStore.set({ name, value, ...options });
-        },
-        remove(name, options) {
-          cookieStore.set({ name, value: '', ...options });
-        },
-      },
-    }
-  );
+  const supabase = await getServerClient();
 
   // 使用授權碼交換會話，Supabase 會自動處理會話存儲
   const { error } = await supabase.auth.exchangeCodeForSession(code);

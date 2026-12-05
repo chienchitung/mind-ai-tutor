@@ -8,7 +8,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Star, Download, Calendar } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import ExcelJS from 'exceljs';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from "@/lib/utils";
 import { badgeVariants } from "@/components/ui/badge";
@@ -35,7 +34,6 @@ interface FeedbackItem {
 }
 
 const FeedbackPage = () => {
-  const [excelJS, setExcelJS] = useState<typeof ExcelJS | null>(null);
   const [feedbackData, setFeedbackData] = useState<FeedbackItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -128,15 +126,10 @@ const FeedbackPage = () => {
     fetchFeedback();
   }, []);
 
-  useEffect(() => {
-    setExcelJS(ExcelJS);
-  }, []);
-
   const downloadExcelData = async () => {
-    if (!excelJS) return;
-
     try {
-      const workbook = new excelJS.Workbook();
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
       const worksheet = workbook.addWorksheet('Feedback');
 
       // Add headers

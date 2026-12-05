@@ -2224,6 +2224,10 @@ const translationHelpers = {
   'zh-TW': createTranslation('zh-TW'),
 };
 
-export function useTranslation(language: Language) {
+export function getTranslation(language: Language) {
   return translationHelpers[language] || translationHelpers.en;
+}
+
+export function useTranslation(language: Language) {
+  return getTranslation(language);
 }

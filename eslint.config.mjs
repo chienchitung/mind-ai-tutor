@@ -34,6 +34,8 @@ export default [
     },
     rules: {
       '@next/next/no-html-link-for-pages': 'error',
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
     },
   },
 ];

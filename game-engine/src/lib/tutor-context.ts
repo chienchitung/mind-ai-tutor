@@ -3,6 +3,7 @@ export const MAX_TUTOR_LESSON_CHARS = 30_000
 export interface ChatContext {
   context: { content: string; isUser: boolean }[]
   lessonInfo: string
+  gameId?: string
   gameTitle?: string
   tutorPrompt?: string
 }

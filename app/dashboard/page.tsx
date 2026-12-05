@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
@@ -38,17 +39,15 @@ interface Activity {
   source: 'lessons' | 'events' | 'feedback';
 }
 
+const DEFAULT_STATS: Stats = {
+  activeStudents: 0,
+  completedLessons: 0,
+  activeCourses: 0,
+  completionRate: '0%',
+};
+
 function DashboardContent() {
-  const [loading, setLoading] = useState(true);
-  const [activitiesLoading, setActivitiesLoading] = useState(true);
   const [showTour, setShowTour] = useState(false);
-  const [stats, setStats] = useState<Stats>({
-    activeStudents: 0,
-    completedLessons: 0,
-    activeCourses: 0,
-    completionRate: '0%',
-  });
-  const [recentActivities, setRecentActivities] = useState<Activity[]>([]);
   const { events } = useEvents();
   const { language } = useLanguage();
   const { t } = useTranslation(language);
@@ -70,148 +69,113 @@ function DashboardContent() {
     return t('days_ago', { n: Math.floor(diffInHours / 24) });
   };
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const { supabase } = await import('../../lib/supabase');
-        const supabaseClient = supabase();
+  const { data: stats = DEFAULT_STATS, isLoading: loading } = useQuery<Stats>({
+    queryKey: ['dashboard-stats'],
+    queryFn: async () => {
+      const { supabase } = await import('../../lib/supabase');
+      const supabaseClient = supabase();
 
-        const [studentsResult, lessonsResult, assignmentsResult] = await Promise.all([
-          supabaseClient
-            .from('students')
-            .select('*', { count: 'exact', head: true })
-            .eq('status', 'active'),
-          supabaseClient
-            .from('lessons')
-            .select('*', { count: 'exact', head: true }),
-          supabaseClient
-            .from('assignments')
-            .select('status'),
-        ]);
+      const [studentsResult, lessonsResult, assignmentsResult] = await Promise.all([
+        supabaseClient
+          .from('students')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'active'),
+        supabaseClient
+          .from('lessons')
+          .select('*', { count: 'exact', head: true }),
+        supabaseClient
+          .from('assignments')
+          .select('status'),
+      ]);
 
-        const activeStudents = studentsResult.count ?? 0;
-        const activeCourses = lessonsResult.count ?? 0;
-        const assignments = assignmentsResult.data ?? [];
-        const completedLessons = assignments.filter((a: any) => a.status === 'completed').length;
-        const completionRate = assignments.length > 0
-          ? `${Math.round((completedLessons / assignments.length) * 100)}%`
-          : '0%';
+      const activeStudents = studentsResult.count ?? 0;
+      const activeCourses = lessonsResult.count ?? 0;
+      const assignments = assignmentsResult.data ?? [];
+      const completedLessons = assignments.filter((a: any) => a.status === 'completed').length;
+      const completionRate = assignments.length > 0
+        ? `${Math.round((completedLessons / assignments.length) * 100)}%`
+        : '0%';
 
-        setStats({
-          activeStudents,
-          completedLessons,
-          activeCourses,
-          completionRate,
-        });
-      } catch (error) {
-        console.error('Error fetching dashboard stats:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
+      return {
+        activeStudents,
+        completedLessons,
+        activeCourses,
+        completionRate,
+      };
+    },
+  });
 
-    fetchStats();
-  }, []);
+  const { data: recentActivities = [], isLoading: activitiesLoading } = useQuery<Activity[]>({
+    queryKey: ['dashboard-activities', language],
+    queryFn: async () => {
+      const { supabase } = await import('../../lib/supabase');
+      const supabaseClient = supabase();
 
-  // Fetch recent activities from Supabase
-  useEffect(() => {
-    const fetchRecentActivities = async () => {
-      setActivitiesLoading(true);
-      try {
-        let allActivities: Activity[] = [];
+      const [lessonsRes, eventsRes, feedbackRes] = await Promise.all([
+        supabaseClient
+          .from('lessons')
+          .select('id, title, updated_at')
+          .order('updated_at', { ascending: false })
+          .limit(5),
+        supabaseClient
+          .from('events')
+          .select('id, title, created_at')
+          .order('created_at', { ascending: false })
+          .limit(5),
+        supabaseClient
+          .from('feedback')
+          .select('id, student_name, created_at')
+          .order('created_at', { ascending: false })
+          .limit(5),
+      ]);
 
-        // 動態導入 supabase 函數以避免服務器端渲染問題
-        const { supabase } = await import('../../lib/supabase');
-        const supabaseClient = supabase();
+      const allActivities: Activity[] = [];
 
-        // 1. Fetch recent lessons data
-        try {
-          const { data: lessonsData, error: lessonsError } = await supabaseClient
-            .from('lessons')
-            .select('id, title, updated_at')
-            .order('updated_at', { ascending: false })
-            .limit(5);
-
-          if (lessonsError) {
-            console.error('Error fetching lessons:', lessonsError);
-          } else if (lessonsData) {
-            // Map lessons to activities
-            const lessonActivities = lessonsData.map((lesson: any) => ({
-              id: `lesson-${lesson.id}`,
-              title: t('course_updated_text', { title: lesson.title }),
-              timestamp: lesson.updated_at,
-              source: 'lessons' as const
-            }));
-            allActivities = [...allActivities, ...lessonActivities];
-          }
-        } catch (err) {
-          console.error('Error in lessons fetch:', err);
-        }
-
-        // 2. Fetch events data
-        try {
-          const { data: eventsData, error: eventsError } = await supabaseClient
-            .from('events')
-            .select('id, title, created_at')
-            .order('created_at', { ascending: false })
-            .limit(5);
-
-          if (eventsError) {
-            console.error('Error fetching events:', eventsError);
-          } else if (eventsData) {
-            // Map events to activities
-            const eventActivities = eventsData.map((event: any) => ({
-              id: `event-${event.id}`,
-              title: t('new_event_text', { title: event.title }),
-              timestamp: event.created_at,
-              source: 'events' as const
-            }));
-            allActivities = [...allActivities, ...eventActivities];
-          }
-        } catch (err) {
-          console.error('Error in events fetch:', err);
-        }
-
-        // 3. Fetch feedback data
-        try {
-          const { data: feedbackData, error: feedbackError } = await supabaseClient
-            .from('feedback')
-            .select('id, student_name, created_at')
-            .order('created_at', { ascending: false })
-            .limit(5);
-
-          if (feedbackError) {
-            console.error('Error fetching feedback:', feedbackError);
-          } else if (feedbackData) {
-            // Map feedback to activities
-            const feedbackActivities = feedbackData.map((feedback: any) => ({
-              id: `feedback-${feedback.id}`,
-              title: t('new_feedback_from', { name: feedback.student_name }),
-              timestamp: feedback.created_at,
-              source: 'feedback' as const
-            }));
-            allActivities = [...allActivities, ...feedbackActivities];
-          }
-        } catch (err) {
-          console.error('Error in feedback fetch:', err);
-        }
-
-        // Sort all activities by timestamp (newest first)
-        allActivities.sort((a, b) =>
-          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      if (lessonsRes.error) {
+        console.error('Error fetching lessons:', lessonsRes.error);
+      } else if (lessonsRes.data) {
+        allActivities.push(
+          ...lessonsRes.data.map((lesson: any) => ({
+            id: `lesson-${lesson.id}`,
+            title: t('course_updated_text', { title: lesson.title }),
+            timestamp: lesson.updated_at,
+            source: 'lessons' as const,
+          }))
         );
-        // Take only the 4 most recent activities
-        setRecentActivities(allActivities.slice(0, 4));
-      } catch (error) {
-        console.error('Error fetching recent activities:', error);
-        setRecentActivities([]);
-      } finally {
-        setActivitiesLoading(false);
       }
-    };
 
-    fetchRecentActivities();
-  }, []);
+      if (eventsRes.error) {
+        console.error('Error fetching events:', eventsRes.error);
+      } else if (eventsRes.data) {
+        allActivities.push(
+          ...eventsRes.data.map((event: any) => ({
+            id: `event-${event.id}`,
+            title: t('new_event_text', { title: event.title }),
+            timestamp: event.created_at,
+            source: 'events' as const,
+          }))
+        );
+      }
+
+      if (feedbackRes.error) {
+        console.error('Error fetching feedback:', feedbackRes.error);
+      } else if (feedbackRes.data) {
+        allActivities.push(
+          ...feedbackRes.data.map((feedback: any) => ({
+            id: `feedback-${feedback.id}`,
+            title: t('new_feedback_from', { name: feedback.student_name }),
+            timestamp: feedback.created_at,
+            source: 'feedback' as const,
+          }))
+        );
+      }
+
+      allActivities.sort(
+        (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+      return allActivities.slice(0, 4);
+    },
+  });
 
   if (loading) {
     return <PageLoader />;
