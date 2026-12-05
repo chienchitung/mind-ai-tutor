@@ -3,7 +3,7 @@
 import { Component, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { ChevronRight, CircleHelp, LockKeyhole, PartyPopper, X } from 'lucide-react'
+import { ChevronRight, CircleHelp, LocateFixed, LockKeyhole, PartyPopper, X } from 'lucide-react'
 import type { GameVisualTemplate } from '../../types/game'
 import type { Lesson } from '../../types/lesson'
 import { canEnterLesson } from '../../lib/mission'
@@ -12,7 +12,7 @@ import { ISLAND_THEMES } from '../../lib/island/themes'
 import { regionOf } from '../../lib/island/layout'
 import type { IslandSceneStop } from './IslandScene'
 import { readSeenStop, rememberSeenStop, unlockFrom } from '../../lib/island/celebration'
-import { islandSummary } from '../../lib/island/keyboard'
+import { islandSummary, stopForKey } from '../../lib/island/keyboard'
 
 // WebGL only exists in the browser, and three.js is large: load it on demand.
 const IslandScene = dynamic(() => import('./IslandScene'), { ssr: false, loading: () => <IslandLoading /> })
@@ -37,8 +37,8 @@ function IslandHint() {
   }
   if (!open) return <button type="button" className="island-hint-toggle" aria-label="島嶼操作說明" aria-expanded={false} onClick={() => setOpen(true)}><CircleHelp size={18} aria-hidden="true" /></button>
   return <div className="island-hint" role="note" aria-label="島嶼操作說明">
-    <p><strong>點選關卡</strong>，角色會走過去；還沒開放的關卡，角色會搖搖頭。</p>
-    <p className="island-hint-keys"><strong>鍵盤</strong>：按 <kbd>Tab</kbd> 選到關卡，再用 <kbd>←</kbd> <kbd>→</kbd> 切換。</p>
+    <p>點選關卡標記查看內容。按「前往此關」移動角色。</p>
+    <p className="island-hint-keys">點一下 3D 畫面，再用 <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> 移動。按 <kbd>Tab</kbd> 可切換到關卡標記。</p>
     <p className="island-hint-drag">拖曳可以轉動視角，滾輪或兩指可以縮放。</p>
     <button type="button" className="island-hint-close" onClick={close}><X size={14} aria-hidden="true" />知道了</button>
   </div>
@@ -75,8 +75,8 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
   const [arrival] = useState(() => signedIn ? unlockFrom(readSeenStop(gameId), reachedTo) : null)
   const celebrate = arrival === null ? null : reachedTo
   // The player walks to stops the student has reached; further ones are still fogged in.
-  const [walkTo, setWalkTo] = useState(arrival ?? reachedTo)
-  const [refusals, setRefusals] = useState(0)
+  const [movement, setMovement] = useState({ to: arrival ?? reachedTo, focus: false })
+  const arrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [cheered, setCheered] = useState(false)
   // Nothing starts until the island is on screen: a slow model download must not skip the walk,
   // and the stop is only remembered as seen once the student could actually see it.
@@ -88,29 +88,48 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
     if (!opened.current) {
       opened.current = true
       // A short pause on the old stop, so the walk to the new one is seen
-      if (arrival !== null) { const timer = setTimeout(() => setWalkTo(reachedTo), 700); return () => clearTimeout(timer) }
-      setWalkTo(reachedTo)
-      return
+      if (arrival === null) return
+      const timer = setTimeout(() => {
+        arrivalTimer.current = null
+        setMovement({ to: reachedTo, focus: true })
+      }, 700)
+      arrivalTimer.current = timer
+      return () => clearTimeout(timer)
     }
-    setSelected(reachedTo); setWalkTo(reachedTo)
+    setSelected(reachedTo)
+    setMovement({ to: reachedTo, focus: true })
   }, [reachedTo, arrival, sceneReady])
   useEffect(() => {
     if (!cheered) return
     const timer = setTimeout(() => setCheered(false), 4500)
     return () => clearTimeout(timer)
   }, [cheered])
-  const pick = (index: number) => {
+  const moveTo = (index: number) => {
+    if (!sceneReady || index < 0 || index > reachedTo) return
+    if (arrivalTimer.current !== null) {
+      clearTimeout(arrivalTimer.current)
+      arrivalTimer.current = null
+    }
     setSelected(index)
-    if (index <= reachedTo) setWalkTo(index)
-    else setRefusals(count => count + 1)
+    setMovement({ to: index, focus: true })
+  }
+  const moveWithKey = (key: string) => {
+    const next = stopForKey(key, movement.to, reachedTo + 1)
+    if (next !== null) moveTo(next)
   }
 
-  const [env, setEnv] = useState({ reduceMotion: false, richEffects: true })
+  const [env, setEnv] = useState({ reduceMotion: false, compact: false })
   useEffect(() => {
-    setEnv({
-      reduceMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
-      richEffects: window.innerWidth >= 760,
-    })
+    const narrow = window.matchMedia?.('(max-width: 759px)')
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const update = () => setEnv({ compact: narrow?.matches ?? window.innerWidth < 760, reduceMotion: motion?.matches ?? false })
+    update()
+    narrow?.addEventListener('change', update)
+    motion?.addEventListener('change', update)
+    return () => {
+      narrow?.removeEventListener('change', update)
+      motion?.removeEventListener('change', update)
+    }
   }, [])
 
   const stops: IslandSceneStop[] = useMemo(() => lessons.map((lesson, index) => {
@@ -137,9 +156,10 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
       <p id={summaryId} className="island-sr-only">{islandSummary(lessons.length, lessons.filter(l => completedLessons.includes(l.lesson_id)).length, currentIndex >= 0 ? `${experience.home.stopLabel(lessons[currentIndex].role, lessons[currentIndex].number)}：${lessons[currentIndex].title}` : null)}</p>
       <IslandBoundary onError={onUnavailable}>
         <Suspense fallback={<IslandLoading />}>
-          <IslandScene template={template} stops={stops} selected={selected} walkTo={walkTo}
-            refusals={refusals} onSelect={pick} celebrate={celebrate} onCelebrate={() => setCheered(true)} onReady={() => setSceneReady(true)}
-            reduceMotion={env.reduceMotion} richEffects={env.richEffects} />
+          <IslandScene template={template} stops={stops} selected={selected} movement={movement}
+            reachedTo={reachedTo} onSelect={setSelected} onMoveKey={moveWithKey}
+            celebrate={celebrate} onCelebrate={() => setCheered(true)} onReady={() => setSceneReady(true)}
+            reduceMotion={env.reduceMotion} compact={env.compact} />
         </Suspense>
       </IslandBoundary>
       <IslandHint />
@@ -154,15 +174,32 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
         })}
       </ol>
     </div>
-    <section className="island-card" aria-live="polite" aria-label="選取的關卡">
-      <span className="quest-kicker">{experience.home.stopLabel(lesson.role, lesson.number)}</span>
-      <h3>{lesson.title}</h3>
-      <p>{lesson.description || '進入關卡查看學習資料與任務指引。'}</p>
+    <div className="island-toolbar">
+      {env.compact && <label className="island-stop-list">
+        <span>關卡清單</span>
+        <select value={selected} onChange={event => setSelected(Number(event.target.value))}>
+          {stops.map((stop, i) => <option key={lessons[i].lesson_id} value={i}>{stop.ariaLabel}</option>)}
+        </select>
+      </label>}
+      <button type="button" className="island-control" disabled={!sceneReady} onClick={() => moveTo(reachedTo)}>
+        <LocateFixed size={16} aria-hidden="true" />回到目前關卡
+      </button>
+    </div>
+    <section className="island-card" aria-label="選取的關卡">
+      <div className="island-card-copy" aria-live="polite">
+        <span className="quest-kicker">{experience.home.stopLabel(lesson.role, lesson.number)}</span>
+        <h3>{lesson.title}</h3>
+        <p>{lesson.description || '進入關卡查看學習資料與任務指引。'}</p>
+      </div>
       <div className="island-card-footer">
-        <span className="quest-status">{done ? '已完成' : active && signedIn ? '你在這裡' : unlocked ? '可開始' : !signedIn ? '登入後開始' : '待解鎖'}</span>
-        {unlocked
-          ? <Link href={href(lesson.lesson_id)} className="quest-stop-link">{done ? '再看一次' : active ? '開始任務' : '進入任務'}<ChevronRight className="quest-direction-icon" size={16} aria-hidden="true" /></Link>
-          : <span className="quest-lock"><LockKeyhole size={14} />{!signedIn ? '登入後即可開始' : prerequisite ? `先完成「${prerequisite}」` : '尚未解鎖'}</span>}
+        <span className="quest-status">{done ? '已完成' : active && signedIn ? '目前關卡' : unlocked ? '可開始' : !signedIn ? '登入後開始' : '待解鎖'}</span>
+        <div className="island-card-actions">
+          {sceneReady && selected <= reachedTo && <button type="button" className="island-control"
+            aria-disabled={selected === movement.to} onClick={() => { if (selected !== movement.to) moveTo(selected) }}>前往此關</button>}
+          {unlocked
+            ? <Link href={href(lesson.lesson_id)} className="quest-stop-link">{done ? '再看一次' : active ? '開始任務' : '進入任務'}<ChevronRight className="quest-direction-icon" size={16} aria-hidden="true" /></Link>
+            : <span className="quest-lock"><LockKeyhole size={14} aria-hidden="true" />{!signedIn ? '登入後即可開始' : prerequisite ? `先完成「${prerequisite}」` : '尚未解鎖'}</span>}
+        </div>
       </div>
     </section>
   </div>

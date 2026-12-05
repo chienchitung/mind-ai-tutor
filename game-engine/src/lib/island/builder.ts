@@ -521,15 +521,11 @@ export function buildRoute(theme: IslandTheme, spots: IslandSpot[], stops: Islan
       : stop.status === 'current' ? construction(kit) : lockedPlot(kit)
     site.position.set(spot.x, spot.y, spot.z)
     site.rotation.y = Math.atan2(-spot.x, 12 - spot.z) * 0.6
-    site.userData.lessonIndex = i
     // Fit the final marker to the sculpture that is actually displayed.
     let lift = stop.status === 'done' ? 2.5 : 1.4
     if (stop.final && stop.status === 'done') {
       lift = theme.final === 'rocket' ? 4.3 : Math.max(2.2, new THREE.Box3().setFromObject(site).max.y - spot.y + 0.34)
     }
-    // A generous invisible target so a tap anywhere near the plot selects it
-    const hit = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 2.6, 8), new THREE.MeshBasicMaterial({ visible: false }))
-    hit.position.y = 1.2; hit.userData.lessonIndex = i; site.add(hit)
     root.add(site)
     return new THREE.Vector3(spot.x, spot.y + lift, spot.z)
   })

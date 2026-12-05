@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialLessonTab, lessonStage, mentorGreeting, mentorPrompts } from '../game-engine/src/lib/lesson-presentation'
+import { lessonTabs, lessonStage, mentorGreeting, mentorPrompts } from '../game-engine/src/lib/lesson-presentation'
 
 describe('lesson presentation states', () => {
   it.each([
@@ -14,10 +14,10 @@ describe('lesson presentation states', () => {
   })
 
   it('opens the appropriate workspace for every lesson role', () => {
-    expect(initialLessonTab(true, false)).toBe('content')
-    expect(initialLessonTab(false, false)).toBe('practice')
-    expect(initialLessonTab(false, true)).toBe('game')
-    expect(initialLessonTab(true, true)).toBe('content')
+    expect(lessonTabs({ intro: true, final: false, interactive: false })).toEqual(['content'])
+    expect(lessonTabs({ intro: false, final: false, interactive: false })[0]).toBe('practice')
+    expect(lessonTabs({ intro: false, final: true, interactive: false })[0]).toBe('content')
+    expect(lessonTabs({ intro: false, final: true, interactive: true })[0]).toBe('game')
   })
 
   it('uses the teacher greeting without rewriting it', () => {

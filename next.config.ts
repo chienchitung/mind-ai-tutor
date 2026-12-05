@@ -59,7 +59,7 @@ const nextConfig: NextConfig = {
               "object-src 'none'",
               "base-uri 'self'",
               "form-action 'self'",
-              "frame-src 'self' https://*.genially.com",
+              "frame-src 'self' https://*.genially.com https://canva.com https://www.canva.com",
               "frame-ancestors 'none'",
             ].join('; '),
           },

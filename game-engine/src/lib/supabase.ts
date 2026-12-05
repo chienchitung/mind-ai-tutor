@@ -613,6 +613,8 @@ export interface PublicLesson {
   practice_exercises: unknown
   genially_link: string | null
   markdown_content: string | null
+  teaching_content?: string | null
+  learning_flow?: string | null
 }
 
 /**
@@ -625,10 +627,13 @@ export async function getPublicLesson(lessonId: string): Promise<PublicLesson | 
   if (error?.code === 'PGRST202') {
     const { data: row } = await supabase
       .from('lessons')
-      .select('id, practice_exercises, genially_link, markdown_content')
+      .select('id, practice_exercises, genially_link, markdown_content, teaching_content, metadata')
       .eq('id', lessonId)
       .maybeSingle()
-    return (row as PublicLesson | null) ?? null
+    if (!row) return null
+    const { metadata, ...lesson } = row
+    const flow = (metadata as Record<string, unknown> | null)?.learning_flow
+    return { ...lesson, learning_flow: typeof flow === 'string' ? flow : null }
   }
   if (error) {
     console.error('Error fetching lesson:', error.message || JSON.stringify(error))
@@ -677,11 +682,6 @@ export async function checkLessonAnswer(
   }
 }
 
-// Function to get Genially link for a specific lesson
-export async function getGeniallyLink(lessonId: string): Promise<string | null> {
-  return (await getPublicLesson(lessonId))?.genially_link || null
-}
-
 // Function to get all Genially links for all lessons
 export async function getAllGeniallyLinks(): Promise<Map<string, string>> {
   try {
@@ -701,9 +701,4 @@ export async function getAllGeniallyLinks(): Promise<Map<string, string>> {
     console.error('Error getting all Genially links:', error instanceof Error ? error.message : JSON.stringify(error));
     return new Map<string, string>();
   }
-}
-
-// Function to get Markdown content for a specific lesson
-export async function getLessonMarkdownContent(lessonId: string): Promise<string | null> {
-  return (await getPublicLesson(lessonId))?.markdown_content || null
 }

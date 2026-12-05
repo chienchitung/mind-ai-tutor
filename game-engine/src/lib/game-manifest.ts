@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import type { GameDefinition, GameLessonOverride, GameSettings } from '../types/game'
 import type { Lesson } from '../types/lesson'
 import { normalizeMission } from './mission'
+import { interactiveMaterialUrl, readLearningFlow } from './lesson-presentation'
 
 interface ManifestLessonRow {
   id: string
@@ -67,8 +68,8 @@ function mapLesson(
   const configuredNumber = override.number ?? asNumber(metadata.game_number)
   const metadataDescription = asString(metadata.card_description)
   const description = override.cardDescription ?? metadataDescription ?? row.description ?? ''
-  const metadataFlow = asString(metadata.learning_flow)
-  const learningFlow = metadataFlow === 'content_first' ? 'content_first' : 'challenge_first'
+  const learningFlow = readLearningFlow(metadata.learning_flow)
+  const geniallyLink = interactiveMaterialUrl(row.genially_link)
   const metadataMission = {
     objective: asString(metadata.learning_objective),
     scenario: asString(metadata.mission_scenario),
@@ -85,8 +86,8 @@ function mapLesson(
     duration: row.duration ? String(row.duration) : undefined,
     role,
     isFinal: role === 'final',
-    showGame: role === 'final' || Boolean(row.genially_link),
-    geniallyLink: row.genially_link,
+    showGame: Boolean(geniallyLink),
+    geniallyLink,
     teachingContent: row.teaching_content,
     markdownContent: row.markdown_content,
     practiceExercises: row.practice_exercises,
@@ -124,7 +125,6 @@ export async function getPublicGameManifest(gameId: string): Promise<GameDefinit
       ...lessons[lessons.length - 1],
       role: 'final',
       isFinal: true,
-      showGame: true,
     }
   }
 

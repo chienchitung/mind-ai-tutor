@@ -3,6 +3,7 @@ import { useWatch, type Control } from "react-hook-form";
 import { useLanguage } from "@/app/contexts/LanguageContext";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, BookOpen, CheckCircle2, Gamepad2, Sparkles, Target } from "lucide-react";
+import { interactiveMaterialUrl, lessonTabs, type LessonLearningFlow } from "@/game-engine/src/lib/lesson-presentation";
 
 export interface LessonEditorValues {
   title: string;
@@ -12,7 +13,9 @@ export interface LessonEditorValues {
   topics: string;
   markdownContent: string;
   teachingContent: string;
-  geniallyLink?: string;
+  showInteractiveMaterial: boolean;
+  geniallyLink: string;
+  learningFlow: LessonLearningFlow;
   learningObjective: string;
   mentorMessage: string;
   practiceExercises: {
@@ -25,13 +28,15 @@ export interface LessonEditorValues {
 // This preview reflects the current draft rather than the stale saved lesson.
 export function LessonDraftPreview({
   control,
+  role,
 }: {
   control: Control<LessonEditorValues>;
+  role: 'intro' | 'standard' | 'final';
 }) {
   const { language } = useLanguage();
-  const [title, summary, duration, level, topics, objective, geniallyLink, exercises, mentorMessage] = useWatch({
+  const [title, summary, duration, level, topics, objective, showInteractive, geniallyLink, flow, exercises, mentorMessage] = useWatch({
     control,
-    name: ["title", "cardDescription", "duration", "level", "topics", "learningObjective", "geniallyLink", "practiceExercises", "mentorMessage"],
+    name: ["title", "cardDescription", "duration", "level", "topics", "learningObjective", "showInteractiveMaterial", "geniallyLink", "learningFlow", "practiceExercises", "mentorMessage"],
   });
   const zh = language === "zh-TW";
   const levels: Record<string, string> = {
@@ -39,6 +44,27 @@ export function LessonDraftPreview({
     Intermediate: "中級",
     Advanced: "高級",
   };
+  const hasInteractive = showInteractive && Boolean(interactiveMaterialUrl(geniallyLink));
+  const intro = role === 'intro';
+  const final = role === 'final';
+  const [firstTab] = lessonTabs({ intro, final, flow, interactive: hasInteractive });
+  const material = { icon: Gamepad2, text: zh ? '查看互動教材' : 'Open the interactive material' };
+  const mission = { icon: Target, text: zh ? '先嘗試任務' : 'Try the mission first' };
+  const readings = [
+    { icon: BookOpen, text: zh ? '閱讀教材' : 'Read the materials' },
+    ...(hasInteractive && !final ? [material] : []),
+  ];
+  const steps = [
+    ...(firstTab === 'content'
+      ? [...readings, ...(final && hasInteractive ? [material] : [])]
+      : [firstTab === 'game' ? material : mission, ...readings]),
+    {
+      icon: CheckCircle2,
+      text: intro
+        ? (zh ? '確認完成前導課程' : 'Confirm completion of the introduction')
+        : (zh ? `完成理解檢查（${exercises?.length || 0} 題）` : `Complete the check (${exercises?.length || 0})`),
+    },
+  ];
   return (
     <details open className="mb-6 rounded-2xl border bg-muted/20 p-4 sm:p-5">
       <summary className="cursor-pointer text-sm font-medium">
@@ -65,12 +91,7 @@ export function LessonDraftPreview({
         <div className="rounded-xl border bg-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{zh ? "學生操作順序" : "Student sequence"}</p>
           <ol className="mt-4 space-y-3">
-            {[
-              { icon: Target, text: zh ? "先嘗試任務" : "Try the mission first" },
-              { icon: BookOpen, text: zh ? "卡住時查看教材" : "Use content when needed" },
-              ...(geniallyLink ? [{ icon: Gamepad2, text: zh ? "進行互動教學" : "Try the interactive activity" }] : []),
-              { icon: CheckCircle2, text: zh ? `完成理解檢查（${exercises?.length || 0} 題）` : `Complete the check (${exercises?.length || 0})` },
-            ].map(({ icon: Icon, text }, index, items) => (
+            {steps.map(({ icon: Icon, text }, index, items) => (
               <li key={text} className="flex items-center gap-3 text-sm">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="h-3.5 w-3.5" /></span>
                 <span className="flex-1">{text}</span>
