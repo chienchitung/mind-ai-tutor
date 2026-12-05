@@ -1,35 +1,39 @@
 :is([data-quest-template="city-district"], [data-game-template="city-district"]) {
-  --place-page: #f1f1e8;
-  --place-surface: #fffdf6;
-  --place-ink: #263f36;
-  --place-muted: #54665c;
-  --place-edge: #c8d2c3;
-  --place-soft: #e6eee2;
-  --place-hero: linear-gradient(135deg, #183a32, #3a6050);
-  --place-hero-ink: #fff7e7;
-  --place-hero-detail: #e2eadd;
-  --place-pattern: #d1e3cd;
-  --place-button: #285a49;
-  --place-button-hover: #346f5c;
-  --place-button-edge: #173f33;
-  --place-radius: 15px;
+  --place-page: #e9f3fa;
+  --place-surface: #fbfdff;
+  --place-ink: #122e45;
+  --place-muted: #425d71;
+  --place-edge: #b6cddd;
+  --place-soft: #e2f1f8;
+  --place-hero: radial-gradient(ellipse at 82% 44%, #21678e, transparent 50%), linear-gradient(120deg, #09273e, #123f5f);
+  --place-hero-ink: #f4fbff;
+  --place-hero-detail: #cde9f9;
+  --place-pattern: #85cbf0;
+  --place-button: #125889;
+  --place-button-hover: #176d9c;
+  --place-button-edge: #123b5c;
+  --place-stage: #b7e0f5;
+  --place-stage-outline: #2b617f;
+  --place-radius: 14px;
 }
 
 :is([data-quest-template="story-gallery"], [data-game-template="story-gallery"]) {
-  --place-page: #f6eee2;
-  --place-surface: #fffcf5;
-  --place-ink: #4b352b;
-  --place-muted: #6b584b;
-  --place-edge: #ded0bd;
-  --place-soft: #f0e4d4;
-  --place-hero: linear-gradient(135deg, #fff7e9, #ebd7c0);
-  --place-hero-ink: #4d3227;
-  --place-hero-detail: #654d3e;
-  --place-pattern: #957457;
-  --place-button: #754b38;
-  --place-button-hover: #8a5841;
-  --place-button-edge: #5c3829;
-  --place-radius: 8px;
+  --place-page: #f5ebde;
+  --place-surface: #fffaf0;
+  --place-ink: #472a2d;
+  --place-muted: #6c504a;
+  --place-edge: #d5ba9c;
+  --place-soft: #f2e5d3;
+  --place-hero: radial-gradient(ellipse at 80% 44%, #743b44, transparent 55%), linear-gradient(115deg, #36202a, #4c2530);
+  --place-hero-ink: #fff5e5;
+  --place-hero-detail: #efd5b7;
+  --place-pattern: #e5ab6d;
+  --place-button: #753446;
+  --place-button-hover: #8a4053;
+  --place-button-edge: #512433;
+  --place-stage: #3b2530;
+  --place-stage-outline: #604038;
+  --place-radius: 5px;
 }
 
 .quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) {
@@ -68,18 +72,57 @@
 }
 
 .quest-shell[data-quest-template="city-district"] .quest-hero::before {
-  opacity: .17;
+  opacity: .24;
   background-image: linear-gradient(var(--place-pattern) 1px, transparent 1px),
     linear-gradient(90deg, var(--place-pattern) 1px, transparent 1px);
-  background-size: 47px 30px;
+  background-size: 33px 33px;
 }
 
 .quest-shell[data-quest-template="story-gallery"] .quest-hero::before {
-  opacity: .19;
-  inset: 13px;
+  opacity: .55;
+  inset: 11px;
   border: 1px solid var(--place-pattern);
+  outline: 1px solid #ecc28e55;
+  outline-offset: -5px;
   background: none;
   mask-image: none;
+}
+
+.quest-shell[data-quest-template="city-district"] .quest-hero-art {
+  isolation: isolate;
+  position: relative;
+}
+
+.quest-shell[data-quest-template="city-district"] .quest-hero-art::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 16% 2% 18% 4%;
+  border-radius: 16px;
+  border: 1px solid #7fd2ff57;
+  background: linear-gradient(160deg, #71d6ff35, #0d3d5f00 75%);
+  transform: skewY(-7deg);
+}
+
+.quest-shell[data-quest-template="story-gallery"] .quest-hero-art {
+  isolation: isolate;
+  position: relative;
+}
+
+.quest-shell[data-quest-template="story-gallery"] .quest-hero-art::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -3% 12% 13% 16%;
+  border: 1px solid #f2bc7f60;
+  border-radius: 50% 50% 5px 5px / 58% 58% 5px 5px;
+  background: radial-gradient(ellipse at 50% 35%, #db965975, #5a2a3550 76%);
+  box-shadow: inset 0 0 0 5px #e1b17e18;
+}
+
+.quest-shell[data-quest-template="story-gallery"] :is(.quest-hero h1, .quest-section-heading h2, .quest-stop h3, .lesson-heading h1, .lesson-challenge-heading h2) {
+  font-family: "Noto Serif TC", "Songti TC", Georgia, serif;
+  letter-spacing: .025em;
 }
 
 .quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
@@ -151,34 +194,228 @@
   box-shadow: 0 3px 0 var(--place-button-edge);
 }
 
+.quest-shell[data-experience-layout="district-map"] .quest-node {
+  border-radius: 50%;
+}
+
+.quest-shell[data-experience-layout="district-map"] .quest-stop:not(:last-child)::before {
+  bottom: -17px;
+  border-left-style: solid;
+  border-color: #9db9cb;
+}
+
+.quest-shell[data-experience-layout="district-map"] .quest-stop.is-done::before { border-color: var(--quest-accent); }
+
+.quest-shell[data-experience-layout="district-map"] .quest-stop.is-done .quest-stop-card {
+  background: #f4f9fc;
+}
+
+.quest-shell[data-experience-layout="district-map"] .quest-path {
+  max-width: 920px;
+  margin-inline: auto;
+}
+
+@media (min-width: 900px) {
+  .quest-shell[data-experience-layout="district-map"] .quest-stop-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+    grid-template-areas: "status status" "title action" "summary action";
+    gap: 4px 16px;
+    padding-block: 13px;
+  }
+
+  .quest-shell[data-experience-layout="district-map"] .quest-stop-top { grid-area: status; }
+  .quest-shell[data-experience-layout="district-map"] .quest-stop h3 { grid-area: title; margin-top: 0; }
+  .quest-shell[data-experience-layout="district-map"] .quest-stop-summary { grid-area: summary; margin-top: 0; }
+  .quest-shell[data-experience-layout="district-map"] .quest-stop-footer {
+    grid-area: action;
+    align-items: flex-end;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    margin-top: 0;
+  }
+}
+
 .quest-shell[data-experience-layout="exhibit-guide"] .quest-node {
-  border-radius: 5px;
+  border: 1px solid #cca673;
+  border-radius: 24px 24px 4px 4px;
+  background: #ebd3b0;
+  color: #593d31;
   font-family: Georgia, serif;
+  box-shadow: inset 0 0 0 3px #fff2d9;
+}
+
+.quest-shell[data-experience-layout="exhibit-guide"] .quest-stop.is-current .quest-node {
+  background: var(--quest-primary);
+  box-shadow: inset 0 0 0 3px #f4ca8e55;
+}
+
+.quest-shell[data-experience-layout="exhibit-guide"] .quest-stop.is-done .quest-node {
+  background: #83602d;
+  box-shadow: inset 0 0 0 3px #ffdb9f55;
 }
 
 .quest-shell[data-experience-layout="exhibit-guide"] .quest-stop:not(:last-child)::before {
-  border-left-style: solid;
+  border-left: 2px dotted #bb9167;
+}
+
+.quest-shell[data-experience-layout="exhibit-guide"] .quest-stop-card {
+  border-left: 3px double #cca673;
+}
+
+.quest-shell[data-experience-layout="exhibit-guide"] .quest-stop.is-current .quest-stop-card {
+  border: 1px solid #a86368;
+  border-left: 5px solid var(--quest-primary);
+  box-shadow: none;
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-section-heading {
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--place-edge);
+  border-radius: var(--place-radius);
+  background: var(--place-soft);
+}
+
+.quest-shell[data-quest-template="city-district"] .quest-section-heading {
+  border-left: 5px solid var(--place-button);
+}
+
+.quest-shell[data-quest-template="story-gallery"] .quest-section-heading {
+  text-align: center;
+  justify-content: center;
+  border-width: 3px 0;
+  border-style: double;
+}
+
+.quest-shell[data-quest-template="story-gallery"] .quest-section-heading > :first-child {
+  flex-basis: 100%;
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-view-toggle {
+  background: var(--place-surface);
   border-color: var(--place-edge);
 }
 
-@media (min-width: 1020px) {
-  .quest-shell[data-experience-layout="district-map"] .quest-path {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  .quest-shell[data-experience-layout="district-map"] .quest-stop {
-    grid-template-columns: 36px minmax(0, 1fr);
-    gap: 9px;
-    padding-bottom: 0;
-  }
-  .quest-shell[data-experience-layout="district-map"] .quest-stop::before { content: none; }
-  .quest-shell[data-experience-layout="district-map"] .quest-node {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
-    font-size: 15px;
-  }
+.quest-shell[data-quest-template="story-gallery"] :is(.quest-view-toggle, .quest-view-toggle button, .quest-button, .lesson-tab, .lesson-ask) {
+  border-radius: 5px;
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(.quest-view-toggle button[aria-pressed="true"], .lesson-breadcrumb .bg-blue-600) {
+  background: var(--place-button);
+  color: #fff;
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .island-stage {
+  background: var(--place-stage);
+  border-radius: var(--place-radius);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .island-map:is(:fullscreen, .is-viewport-fullscreen) {
+  background: var(--place-stage-outline);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(
+  .island-control, .island-stop-list select, .island-hint, .island-hint-toggle, .island-hint kbd,
+  .lesson-ask, .lesson-chat-launcher, .lesson-chat, .lesson-chat-composer,
+  .quest-mentor-heading .quest-mentor-avatar, .mentor-avatar
+) {
+  background: var(--place-surface);
+  color: var(--place-ink);
+  border-color: var(--place-edge);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .island-regions li {
+  background: var(--place-soft);
+  color: var(--place-muted);
+  border-color: var(--place-edge);
+}
+
+.quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .island-regions li.is-open {
+  background: var(--place-surface);
+  color: var(--place-ink);
+  border-color: var(--place-button);
+}
+
+.quest-shell[data-quest-template="city-district"] .island-badge.is-current {
+  background: #b7f0ff;
+  color: #0a3651;
+}
+
+.quest-shell[data-quest-template="story-gallery"] :is(.island-badge, .island-card, .island-control, .island-regions li) {
+  border-radius: 5px;
+}
+
+.quest-shell[data-quest-template="story-gallery"] .island-badge.is-current {
+  background: #f3cc85;
+  color: #482832;
+}
+
+.lesson-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) {
+  --mentor-control-bg: var(--place-surface);
+  --mentor-control-color: var(--place-button);
+  --mentor-control-border: var(--place-edge);
+  --mentor-control-hover: var(--place-soft);
+  --mentor-focus: var(--place-button);
+  --mentor-action: var(--place-button);
+}
+
+.lesson-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :where(.lesson-heading, .lesson-content-card > :first-child, .lesson-challenge-heading) {
+  background: var(--place-soft);
+  border: 1px solid var(--place-edge);
+  border-radius: var(--place-radius);
+  color: var(--place-ink);
+}
+
+.lesson-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .lesson-heading {
+  padding: clamp(14px, 3vw, 25px);
+  margin-bottom: 18px;
+}
+
+.lesson-shell[data-quest-template="city-district"] .lesson-heading {
+  background: linear-gradient(118deg, #f5fbff, #d9eef9);
+  border-left: 5px solid var(--place-button);
+}
+
+.lesson-shell[data-quest-template="story-gallery"] .lesson-heading {
+  background: linear-gradient(115deg, #fffaee, #f1dec5);
+  border-block-width: 3px;
+  border-block-style: double;
+}
+
+.lesson-shell[data-quest-template="story-gallery"] .lesson-heading h1 {
+  margin-top: 24px;
+  text-align: center;
+}
+
+.lesson-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(.lesson-content-card, .lesson-challenge-card) > :first-child {
+  border-width: 0 0 1px;
+  border-radius: var(--place-radius) var(--place-radius) 0 0;
+}
+
+.lesson-shell[data-quest-template="story-gallery"] :is(.lesson-content-card, .lesson-challenge-card) > :first-child {
+  border-bottom: 3px double var(--place-edge);
+}
+
+.lesson-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .lesson-tab[data-state="active"] {
+  background: var(--place-surface);
+  box-shadow: inset 0 -3px var(--place-button);
+}
+
+.lesson-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .lesson-content-card .prose :is(h1, h2, h3, h4, a) {
+  color: var(--place-button);
+}
+
+.lesson-shell[data-quest-template="story-gallery"] .lesson-content-card .prose :is(h1, h2) {
+  font-family: "Noto Serif TC", "Songti TC", Georgia, serif;
+}
+
+.lesson-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) :is(.lesson-chat-header, .chat-bubble.bot) {
+  background: var(--place-soft);
+  border-color: var(--place-edge);
+  color: var(--place-ink);
 }
 
 .game-leaderboard:is([data-game-template="city-district"], [data-game-template="story-gallery"]) {

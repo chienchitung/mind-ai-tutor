@@ -505,7 +505,7 @@ export function buildRoute(theme: IslandTheme, spots: IslandSpot[], stops: Islan
     const material = stops[i].status === 'done' ? doneStone : todoStone
     if (floorLayout) {
       const from = standPoint(a, floorLayout), to = standPoint(b, floorLayout)
-      kit.at(root, trailSurface(from, to, 0.1), material, 0, 0.038, 0, false)
+      kit.at(root, trailSurface(from, to, floorLayout === 'streets' ? 0.11 : 0.05), material, 0, 0.028, 0, false)
       continue
     }
     if (theme.building === 'tent' && i === CAMP_BRIDGE_START) continue

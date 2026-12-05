@@ -93,8 +93,8 @@ const visualTemplates = [
   { id: 'forest-camp', zh: '森林營地', en: 'Forest Camp', zhDescription: '溫暖自然與柔和木質感，適合低壓探索及生活化課程。', enDescription: 'Warm, natural surfaces for calm exploration and everyday learning.', artwork: '/games/template-art/forest-camp-hero.webp' },
   { id: 'arcane-archive', zh: '魔法典藏', en: 'Arcane Archive', zhDescription: '羊皮紙、寶石與章節感，適合故事、語文與知識冒險。', enDescription: 'Parchment and jewel tones for stories, language and knowledge quests.', artwork: '/games/template-art/arcane-archive-hero.webp' },
   { id: 'orbital-lab', zh: '星際艙室', en: 'Orbital Lab', zhDescription: '深色星艦控制艙與任務遙測介面，適合科學、資料與未來主題課程。', enDescription: 'A dark starship console with mission telemetry for science, data and future-focused courses.', artwork: '/games/template-art/orbital-lab-hero.webp' },
-  { id: 'city-district', zh: '城市街區', en: 'City District', zhDescription: '沿著街道探索市場、圖書館與市政中心，適合情境實作與公共議題。', enDescription: 'Explore markets, libraries, and civic spaces in applied lessons and public affairs.', artwork: '/games/template-art/city-district-hero.webp' },
-  { id: 'story-gallery', zh: '故事展館', en: 'Story Gallery', zhDescription: '沿著展間閱讀線索、比較觀點，適合個案討論、歷史與閱讀課程。', enDescription: 'Follow evidence through exhibition rooms in case studies, history, and reading lessons.', artwork: '/games/template-art/story-gallery-hero.webp' },
+  { id: 'city-district', zh: '城市街區', en: 'City District', zhDescription: '沿著現代都市路線探索交通站、圖書館和市政中心，適合情境實作與公共議題。', enDescription: 'Follow a modern city route past transit stops, libraries, and civic spaces in applied lessons and public affairs.', artwork: '/games/template-art/city-district-hero.webp' },
+  { id: 'story-gallery', zh: '故事展館', en: 'Story Gallery', zhDescription: '走進暖色展館，從展品找線索、比較觀點，適合個案討論、歷史與閱讀課程。', enDescription: 'Read evidence and compare perspectives in warmly lit museum galleries for case studies, history, and reading lessons.', artwork: '/games/template-art/story-gallery-hero.webp' },
 ] satisfies Array<{ id: GameVisualTemplate; zh: string; en: string; zhDescription: string; enDescription: string; artwork: string }>;
 
 function TemplatePreview({ template }: { template: (typeof visualTemplates)[number] }) {
@@ -105,8 +105,8 @@ function TemplatePreview({ template }: { template: (typeof visualTemplates)[numb
     'forest-camp': 'border-[#78935c] bg-[#eef0d9] shadow-[inset_0_0_20px_#94a86d33]',
     'arcane-archive': 'border-[#a88143] bg-[#2c1b42] shadow-[inset_0_0_20px_#d5ad6144]',
     'orbital-lab': 'border-[#5ca8d7] bg-[#eaf7ff] shadow-[inset_0_0_20px_#71cce844]',
-    'city-district': 'border-[#658275] bg-[#23463d]',
-    'story-gallery': 'border-[#c69470] bg-[#f3e4d1]',
+    'city-district': 'border-[#68b8e9] bg-[#123f5f]',
+    'story-gallery': 'border-[#c69470] bg-[#4c2530]',
   }
   const surface = surfaces[template.id]
   return <span className={`block h-28 overflow-hidden rounded-lg border-2 ${surface}`} aria-hidden="true">

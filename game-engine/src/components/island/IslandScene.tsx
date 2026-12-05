@@ -12,7 +12,7 @@ import { ISLAND_MODELS, ISLAND_THEMES } from '../../lib/island/themes'
 import { animateIsland, buildLand, buildRoute, markShared, type IslandModels, type IslandRouteStop } from '../../lib/island/builder'
 import { animateCharacter, buildPlayer } from '../../lib/island/character'
 import { FACE_CAMERA, WALK_SPEED, planWalk, redirectWalk, sampleWalk, standPoint, type Walk } from '../../lib/island/walker'
-import { MAX_DISTANCE, VIEW_DIRECTION, frameOpenIsland } from '../../lib/island/framing'
+import { MAX_DISTANCE, frameOpenIsland, islandViewDirection } from '../../lib/island/framing'
 import { gameAssetPath } from '../../lib/game-asset-path'
 import { directionForKey, stopForKey } from '../../lib/island/keyboard'
 import { CELEBRATION_SECONDS, cheerAt, confettiAt, confettiPieces } from '../../lib/island/celebration'
@@ -192,6 +192,7 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
   const camera = useThree(state => state.camera)
   const scene = useThree(state => state.scene)
   const aspect = useThree(state => state.size.width / Math.max(1, state.size.height))
+  const direction = islandViewDirection(layout)
   // Raise a badge just enough to clear the avatar when it stands there.
   const raisedLabels = useMemo(() => route.labels.map((label, i) => {
     const summit = layout === 'lake' && stops[i].final && stops[i].status === 'done'
@@ -205,11 +206,11 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
   const framing = useMemo(() => {
     const visible = regionsInUse(stops.length)
     const anchors = aspect >= 1 || stops.length <= 5 ? land.cameraAnchors.filter((_, region) => visible[region]).flat() : []
-    return frameOpenIsland(land.spots, stops.length, aspect, CAMERA_FOV, badgeHeights, anchors)
-  }, [land, stops.length, aspect, badgeHeights])
+    return frameOpenIsland(land.spots, stops.length, aspect, CAMERA_FOV, badgeHeights, anchors, direction)
+  }, [land, stops.length, aspect, badgeHeights, direction])
   useEffect(() => {
     const { center, distance } = framing
-    camera.position.set(center.x + VIEW_DIRECTION.x * distance, center.y + VIEW_DIRECTION.y * distance, center.z + VIEW_DIRECTION.z * distance)
+    camera.position.set(center.x + direction.x * distance, center.y + direction.y * distance, center.z + direction.z * distance)
     if (controls) {
       // A narrow view may need the camera further back than the usual zoom-out limit
       controls.maxDistance = Math.max(MAX_DISTANCE, distance + 4)
@@ -217,7 +218,7 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
     }
     // Haze begins past the island, however far back the camera is
     if (scene.fog instanceof THREE.Fog) { scene.fog.near = distance + 10; scene.fog.far = distance + 75 }
-  }, [framing, camera, controls, scene])
+  }, [framing, direction, camera, controls, scene])
   const following = useRef(false)
   useEffect(() => { following.current = movement.focus }, [movement])
   useEffect(() => {
@@ -237,7 +238,9 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
       setArrived(true)
     }
     player.root.position.set(frame.position.x, frame.position.y, frame.position.z)
-    player.root.rotation.y = frame.heading
+    player.root.rotation.y = procedural && !frame.moving
+      ? Math.atan2(camera.position.x - frame.position.x, camera.position.z - frame.position.z)
+      : frame.heading
     // Reduced motion: the walk is instant and the player holds still
     const time = reduceMotion ? 0 : clock.elapsedTime
     const cheer = reduceMotion ? 0 : cheerAt((performance.now() - celebratedAt.current) / 1000)
