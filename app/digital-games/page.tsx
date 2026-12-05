@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
   Card,
@@ -116,11 +117,8 @@ function TemplatePreview({ template }: { template: (typeof visualTemplates)[numb
 }
 
 export default function DigitalGamesPage() {
-  const [digitalGames, setDigitalGames] = useState<DigitalGame[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<DigitalGame | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [lessons, setLessons] = useState<Lesson[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [showEditForm, setShowEditForm] = useState(false);
   const [editingGame, setEditingGame] = useState<DigitalGame | null>(null);
   const [gameSearch, setGameSearch] = useState("");
@@ -136,9 +134,63 @@ export default function DigitalGamesPage() {
   const [coverEditing, setCoverEditing] = useState(false);
   const [openSection, setOpenSection] = useState("game-basics");
   const [visualTemplate, setVisualTemplate] = useState<GameVisualTemplate>('discovery');
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const { language } = useLanguage();
   const { t } = useTranslation(language);
+
+  const { data: gamesData, isLoading } = useQuery({
+    queryKey: ['digital-games-data'],
+    queryFn: async () => {
+      try {
+        const { supabase } = await import("@/lib/supabase");
+        const supabaseWithTypes = supabase() as any;
+
+        const [lessonsRes, gamesRes] = await Promise.all([
+          supabaseWithTypes
+            .from("lessons")
+            .select("id, title, description, duration, level"),
+          supabaseWithTypes
+            .from("digital_games")
+            .select("*"),
+        ]);
+
+        if (lessonsRes.error) throw lessonsRes.error;
+        if (gamesRes.error) throw gamesRes.error;
+
+        return {
+          lessons: (lessonsRes.data || []) as Lesson[],
+          digitalGames: (gamesRes.data || []) as DigitalGame[],
+        };
+      } catch (error: any) {
+        toast({
+          title: t("error"),
+          description: error.message || t("error_fetch_data"),
+          variant: "destructive",
+        });
+        console.error("Error fetching data:", error);
+        return {
+          lessons: [] as Lesson[],
+          digitalGames: [] as DigitalGame[],
+        };
+      }
+    },
+  });
+
+  const lessons = useMemo(() => gamesData?.lessons ?? [], [gamesData]);
+  const digitalGames = useMemo(() => gamesData?.digitalGames ?? [], [gamesData]);
+  const setDigitalGames = (
+    updater: DigitalGame[] | ((prev: DigitalGame[]) => DigitalGame[])
+  ) => {
+    queryClient.setQueryData<{ lessons: Lesson[]; digitalGames: DigitalGame[] }>(
+      ['digital-games-data'],
+      (prev) => {
+        const current = prev?.digitalGames ?? [];
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return { lessons: prev?.lessons ?? [], digitalGames: next };
+      }
+    );
+  };
   const normalizedGameSearch = gameSearch.trim().toLowerCase();
   const visibleGames = digitalGames.filter((game) =>
     !normalizedGameSearch
@@ -199,66 +251,6 @@ export default function DigitalGamesPage() {
       lessonIds: [],
     },
   });
-
-  // Fetch digital games and lessons
-  useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true);
-      try {
-        // 動態導入 supabase 函數
-        const { supabase } = await import("@/lib/supabase");
-        const supabaseClient = supabase();
-
-        // 使用 as any 臨時解決類型問題
-        const supabaseWithTypes = supabaseClient as any;
-
-        // Get the current user
-        const {
-          data: { user },
-          error: userError,
-        } = await supabaseWithTypes.auth.getUser();
-
-        if (userError || !user) throw userError || new Error("Please sign in again.");
-
-        // Fetch lessons for selection
-        const { data: lessonsData, error: lessonsError } =
-          await supabaseWithTypes
-            .from("lessons")
-            .select("id, title, description, duration, level");
-
-        if (lessonsError) {
-          throw lessonsError;
-        }
-
-        // Fetch digital games
-        const { data: gamesData, error: gamesError } = await supabaseWithTypes
-          .from("digital_games")
-          .select("*");
-
-        if (gamesError) {
-          throw gamesError;
-        }
-
-        setLessons(lessonsData || []);
-        setDigitalGames(gamesData || []);
-      } catch (error: any) {
-        toast({
-          title: t("error"),
-          description: error.message || t("error_fetch_data"),
-          variant: "destructive",
-        });
-        console.error("Error fetching data:", error);
-
-        // Initialize with empty arrays on error
-        setLessons([]);
-        setDigitalGames([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [toast]);
 
   // Set form values when editing
   useEffect(() => {
