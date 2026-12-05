@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   AlertCircle,
@@ -123,13 +124,7 @@ function SummaryCard({
 }
 
 export default function ClassroomsPage() {
-  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [games, setGames] = useState<Game[]>([]);
-  const [memberships, setMemberships] = useState<Membership[]>([]);
-  const [assignments, setAssignments] = useState<GameAssignment[]>([]);
   const [selectedClassroomId, setSelectedClassroomId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -147,53 +142,87 @@ export default function ClassroomsPage() {
   const [rosterGrade, setRosterGrade] = useState('all');
   const [rosterMembership, setRosterMembership] = useState<RosterMembershipFilter>('all');
   const [isRosterSaving, setIsRosterSaving] = useState(false);
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const { language } = useLanguage();
   const zh = language === 'zh-TW';
 
-  const loadData = async () => {
-    setIsLoading(true);
-    try {
-      const { supabase } = await import('@/lib/supabase');
-      const client = supabase() as any;
-      const [classroomsResult, studentsResult, gamesResult, membershipsResult, assignmentsResult] = await Promise.all([
-        client.from('classrooms').select('*').order('created_at', { ascending: false }),
-        client.from('students').select('id, name, email, external_id, grade, status').order('name'),
-        client.from('digital_games').select('id, title').order('title'),
-        client.from('classroom_students').select('classroom_id, student_id, left_at'),
-        client.from('game_assignments').select('*').order('assigned_at', { ascending: false }),
-      ]);
+  const { data: classroomData, isLoading } = useQuery({
+    queryKey: ['classrooms-data'],
+    queryFn: async () => {
+      try {
+        const { supabase } = await import('@/lib/supabase');
+        const client = supabase() as any;
+        const [classroomsResult, studentsResult, gamesResult, membershipsResult, assignmentsResult] = await Promise.all([
+          client.from('classrooms').select('*').order('created_at', { ascending: false }),
+          client.from('students').select('id, name, email, external_id, grade, status').order('name'),
+          client.from('digital_games').select('id, title').order('title'),
+          client.from('classroom_students').select('classroom_id, student_id, left_at'),
+          client.from('game_assignments').select('*').order('assigned_at', { ascending: false }),
+        ]);
 
-      const error = classroomsResult.error || studentsResult.error || gamesResult.error
-        || membershipsResult.error || assignmentsResult.error;
-      if (error) throw error;
+        const error = classroomsResult.error || studentsResult.error || gamesResult.error
+          || membershipsResult.error || assignmentsResult.error;
+        if (error) throw error;
 
-      const nextClassrooms = classroomsResult.data || [];
-      setClassrooms(nextClassrooms);
-      setStudents(studentsResult.data || []);
-      setGames(gamesResult.data || []);
-      setMemberships(membershipsResult.data || []);
-      setAssignments(assignmentsResult.data || []);
-      setSelectedClassroomId(current =>
-        current && nextClassrooms.some((item: Classroom) => item.id === current)
-          ? current
-          : nextClassrooms[0]?.id ?? null,
-      );
-    } catch (error: any) {
-      console.error('Failed to load classrooms:', error);
-      toast({
-        title: zh ? '無法載入班級' : 'Could not load classrooms',
-        description: error?.message || (zh ? '請確認資料庫更新已套用。' : 'Check that the database migration has been applied.'),
-        variant: 'destructive',
-      });
-    } finally {
-      setIsLoading(false);
-    }
+        return {
+          classrooms: (classroomsResult.data || []) as Classroom[],
+          students: (studentsResult.data || []) as Student[],
+          games: (gamesResult.data || []) as Game[],
+          memberships: (membershipsResult.data || []) as Membership[],
+          assignments: (assignmentsResult.data || []) as GameAssignment[],
+        };
+      } catch (error: any) {
+        console.error('Failed to load classrooms:', error);
+        toast({
+          title: zh ? '無法載入班級' : 'Could not load classrooms',
+          description: error?.message || (zh ? '請確認資料庫更新已套用。' : 'Check that the database migration has been applied.'),
+          variant: 'destructive',
+        });
+        return {
+          classrooms: [] as Classroom[],
+          students: [] as Student[],
+          games: [] as Game[],
+          memberships: [] as Membership[],
+          assignments: [] as GameAssignment[],
+        };
+      }
+    },
+  });
+
+  const classrooms = useMemo(() => classroomData?.classrooms ?? [], [classroomData]);
+  const students = useMemo(() => classroomData?.students ?? [], [classroomData]);
+  const games = useMemo(() => classroomData?.games ?? [], [classroomData]);
+  const memberships = useMemo(() => classroomData?.memberships ?? [], [classroomData]);
+  const assignments = useMemo(() => classroomData?.assignments ?? [], [classroomData]);
+  const setMemberships = (
+    updater: Membership[] | ((prev: Membership[]) => Membership[])
+  ) => {
+    queryClient.setQueryData<{
+      classrooms: Classroom[];
+      students: Student[];
+      games: Game[];
+      memberships: Membership[];
+      assignments: GameAssignment[];
+    }>(['classrooms-data'], (prev) => {
+      if (!prev) return prev;
+      const next = typeof updater === 'function' ? updater(prev.memberships) : updater;
+      return { ...prev, memberships: next };
+    });
   };
 
   useEffect(() => {
-    void loadData();
-  }, []);
+    if (!classrooms.length) return;
+    setSelectedClassroomId((current) =>
+      current && classrooms.some((item) => item.id === current)
+        ? current
+        : classrooms[0]?.id ?? null,
+    );
+  }, [classrooms]);
+
+  const loadData = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['classrooms-data'] });
+  };
 
   const selectedClassroom = classrooms.find(item => item.id === selectedClassroomId) ?? null;
   const activeMemberIds = useMemo(
