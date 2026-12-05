@@ -88,13 +88,23 @@ describe('lesson draft requests', () => {
     expect(generateLessonDraft).not.toHaveBeenCalled();
   });
 
-  it('uses the lesson notes quota and returns a private draft to the authorized teacher', async () => {
+  it('records the source of a private draft for the authorized teacher', async () => {
     generateLessonDraft.mockResolvedValue({ title: '社區防洪方案' });
     const response = await draftLesson(draftRequest(notesRequest));
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.json()).toEqual({ title: '社區防洪方案' });
-    expect(rpc).toHaveBeenCalledWith('claim_teacher_ai_generation', { p_kind: 'lesson_notes' });
+    expect(rpc).toHaveBeenCalledWith('claim_teacher_ai_generation', { p_kind: 'lesson_draft' });
     expect(generateLessonDraft).toHaveBeenCalledWith(notesRequest);
+  });
+
+  it('identifies a PDF draft separately in point usage', async () => {
+    generateLessonDraft.mockResolvedValue({ title: '社區防洪方案' });
+    const response = await draftLesson(draftRequest({
+      ...notesRequest,
+      source: { kind: 'pdf', pages: [{ page: 2, text: '教材摘要', jpeg: 'AAAA' }] },
+    }));
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('claim_teacher_ai_generation', { p_kind: 'lesson_draft_pdf' });
   });
 });
