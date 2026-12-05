@@ -589,6 +589,10 @@
 .island-control { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:6px 10px; font-weight:700; cursor:pointer; }
 .island-control:is(:disabled,[aria-disabled="true"]) { opacity:.65; cursor:default; }
 .island-control:focus-visible, .island-stop-list select:focus-visible { outline:3px solid var(--quest-primary); outline-offset:2px; }
+.island-fullscreen { position:absolute; top:12px; right:12px; z-index:36; min-height:40px; box-shadow:0 2px 8px #00000026; }
+.island-map:is(:fullscreen,.is-viewport-fullscreen) { grid-template-rows:minmax(150px,1fr) auto auto; gap:8px; width:100%; height:100%; margin:0; padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); background:#0d1b26; color:#eff8fb; overflow:auto; overscroll-behavior:contain; }
+.island-map.is-viewport-fullscreen { position:fixed; inset:0; z-index:100; height:100dvh; }
+.island-map:is(:fullscreen,.is-viewport-fullscreen) .island-stage { height:auto; min-height:0; }
 .island-stop-list { display:grid; gap:3px; min-width:0; font-size:12px; font-weight:700; }
 .island-stop-list select { width:100%; padding:4px 6px; }
 @media (max-width:759px) {
@@ -619,7 +623,7 @@
 }
 
 /* Island: how to move around (closable, reopened from the help button) */
-.island-hint { position:absolute; top:12px; left:12px; z-index:35; display:grid; gap:4px; max-width:min(300px, calc(100% - 24px)); padding:10px 12px; border-radius:12px; font-size:12.5px; line-height:1.5; color:#1d3436; background:#fffffff0; border:1px solid #00000018; box-shadow:0 4px 14px #0000002a; }
+.island-hint { position:absolute; top:12px; left:12px; z-index:35; display:grid; gap:4px; max-width:min(300px, calc(100% - 140px)); padding:10px 12px; border-radius:12px; font-size:12.5px; line-height:1.5; color:#1d3436; background:#fffffff0; border:1px solid #00000018; box-shadow:0 4px 14px #0000002a; }
 .island-hint p { margin:0; }
 .island-hint kbd { display:inline-block; min-width:20px; padding:0 5px; border-radius:5px; border:1px solid #00000033; border-bottom-width:2px; font:inherit; font-size:11.5px; font-weight:700; text-align:center; background:#fff; }
 .island-hint-keys { display:none; }

@@ -9,10 +9,13 @@ const scene = vi.hoisted(() => ({ props: null as null | {
   movement: { to: number; focus: boolean }
   celebrate: number | null
   onSelect: (i: number) => void
+  onActivate: (i: number) => void
   onMoveKey: (key: string) => void
   onCelebrate: () => void
   onReady: () => void
 } }))
+const push = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 // The 3D scene is replaced by a stub that records what the map asks of it.
 vi.mock('next/dynamic', () => ({ default: () => (props: NonNullable<typeof scene.props>) => { scene.props = props; return null } }))
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }))
@@ -23,7 +26,7 @@ import { IslandMap } from './IslandMap'
 
 const lessons: Lesson[] = Array.from({ length: 6 }, (_, n) => ({ lesson_id: `l${n}`, title: `第 ${n} 關`, description: '', content: '', number: n }))
 let container: HTMLDivElement, root: Root
-beforeEach(() => { window.localStorage.clear(); container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container) })
+beforeEach(() => { push.mockClear(); window.localStorage.clear(); container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container) })
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals() })
 
 describe('IslandMap player', () => {
@@ -33,7 +36,7 @@ describe('IslandMap player', () => {
     act(() => scene.props!.onReady())
   }
 
-  it('previews the selected stop and moves only when asked', () => {
+  it('previews the selected stop with keyboard navigation and moves only when asked', () => {
     renderReady()
     expect(scene.props).toMatchObject({ selected: 2, movement: { to: 2, focus: false } })
     act(() => scene.props!.onSelect(0))
@@ -45,6 +48,29 @@ describe('IslandMap player', () => {
     expect(scene.props).toMatchObject({ selected: 4, movement: { to: 0 } })
     expect(button('前往此關')).toBeUndefined()
     expect(container.textContent).toContain('先完成「第 3 關」')
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('opens the task on activation of an available marker and previews a locked one', () => {
+    renderReady()
+    act(() => scene.props!.onActivate(4))
+    expect(push).not.toHaveBeenCalled()
+    expect(container.textContent).toContain('先完成「第 3 關」')
+    act(() => scene.props!.onActivate(0))
+    expect(push).toHaveBeenCalledExactlyOnceWith('/x/l0')
+  })
+
+  it('fills the viewport when fullscreen is unavailable and exits with Escape', async () => {
+    renderReady()
+    const map = container.querySelector('.island-map')!
+    const control = container.querySelector<HTMLButtonElement>('.island-fullscreen')!
+    Object.defineProperty(map, 'requestFullscreen', { value: vi.fn().mockRejectedValue(new Error('not available')) })
+    await act(async () => { control.click() })
+    expect(map.classList.contains('is-viewport-fullscreen')).toBe(true)
+    expect(control.textContent).toBe('退出全螢幕')
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    expect(map.classList.contains('is-viewport-fullscreen')).toBe(false)
+    expect(control.textContent).toBe('全螢幕')
   })
 
   it('moves from the avatar target with arrow keys and returns to current progress', () => {
@@ -126,7 +152,7 @@ describe('IslandMap controls hint', () => {
 
   it('shows how to move until closed, then stays behind the help button', () => {
     render()
-    expect(container.querySelector('.island-hint')?.textContent).toContain('點選關卡')
+    expect(container.querySelector('.island-hint')?.textContent).toContain('直接進入任務')
     expect(container.querySelector('.island-hint')?.textContent).toContain('Tab')
     act(() => button('知道了')!.click())
     expect(container.querySelector('.island-hint')).toBeNull()

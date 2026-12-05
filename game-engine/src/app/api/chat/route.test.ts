@@ -13,6 +13,7 @@ vi.mock('@google/genai', () => ({
 vi.mock('../../../lib/supabase', () => ({ supabase: { rpc } }));
 vi.mock('../../../lib/supabase-server', () => ({ isAdminRequest }));
 import { POST } from './route';
+import { MAX_TUTOR_LESSON_CHARS, tutorLessonInfo } from '../../../lib/tutor-context';
 
 let requestNumber = 0;
 const makeRequest = (
@@ -100,6 +101,42 @@ describe('Game AI chat guardrails', () => {
       model: expect.any(String),
       contents: expect.stringContaining('學生：提示'),
     }));
+  });
+
+  it('sends the lesson reading and challenge separately and instructs a custom tutor to use the reading', async () => {
+    const lessonInfo = tutorLessonInfo({
+      title: '社區個案',
+      materials: ['# 學習內容\n河岸居民成立合作社。', '教師補充：合作社每季召開會員大會。'],
+      hasInteractiveMaterial: true,
+      question: '提出一個可行的合作模式。',
+    }, '居民為什麼成立合作社？');
+    const response = await POST(makeRequest({
+      message: '居民為什麼成立合作社？',
+      deviceId: DEVICE_ID,
+      context: { context: [], lessonInfo, tutorPrompt: '請用容易理解的語言回覆。' },
+    }));
+    expect(response.status).toBe(200);
+    const call = generateContent.mock.calls[0][0];
+    expect(call.contents).toContain('河岸居民成立合作社。');
+    expect(call.contents).toContain('教師補充：合作社每季召開會員大會。');
+    expect(call.contents).toContain('【挑戰題】\n提出一個可行的合作模式。');
+    expect(call.config.systemInstruction).toContain('請用容易理解的語言回覆。');
+    expect(call.config.systemInstruction).toContain('優先根據【學習內容】回答');
+  });
+
+  it('keeps matching text near the end of a long reading within the request limit', async () => {
+    const lessonInfo = tutorLessonInfo({
+      materials: ['背景資料。\n'.repeat(8_000) + '\n光合作用：植物利用光能製造養分。'],
+      hasInteractiveMaterial: false,
+      question: '簡述植物的生長過程。',
+    }, '什麼是光合作用？');
+    expect(lessonInfo.length).toBeLessThanOrEqual(MAX_TUTOR_LESSON_CHARS);
+    expect(lessonInfo).toContain('光合作用：植物利用光能製造養分。');
+    expect(lessonInfo).toContain('簡述植物的生長過程。');
+    const response = await POST(makeRequest({
+      message: '什麼是光合作用？', deviceId: DEVICE_ID, context: { context: [], lessonInfo },
+    }));
+    expect(response.status).toBe(200);
   });
 
   it('blocks generation once the device has hit its daily cap, without ever calling Gemini', async () => {
