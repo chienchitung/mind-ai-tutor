@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getServerClient } = vi.hoisted(() => ({ getServerClient: vi.fn() }));
+const { getServerClient, generateLessonDraft } = vi.hoisted(() => ({
+  getServerClient: vi.fn(),
+  generateLessonDraft: vi.fn(),
+}));
 vi.mock('@/lib/supabase-server', () => ({ getServerClient }));
+vi.mock('@/lib/gemini', () => ({ generateLessonDraft }));
 import { authorizeTeacherAi, claimTeacherAi } from './security';
+import { POST as draftLesson } from './lesson-draft/route';
 
 const request = (origin = 'https://app.test') =>
   new Request('https://app.test/api/gemini/quiz', { method: 'POST', headers: { origin } });
@@ -56,5 +61,40 @@ describe('teacher AI authorization and quotas', () => {
     const result = await claimTeacherAi(client as never, 'quiz');
     expect(result?.status).toBe(402);
     expect(await result?.json()).toEqual({ error: 'INSUFFICIENT_POINTS' });
+  });
+});
+
+describe('lesson draft requests', () => {
+  const notesRequest = {
+    title: '',
+    level: 'Beginner',
+    language: 'zh-TW',
+    challengeType: 'discussion',
+    source: { kind: 'notes', notes: '討論社區防洪方案' },
+  };
+  const draftRequest = (input: unknown) => new Request('https://app.test/api/gemini/lesson-draft', {
+    method: 'POST',
+    headers: { origin: 'https://app.test', 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+  it('rejects an invalid page range before claiming points or generating', async () => {
+    const response = await draftLesson(draftRequest({
+      ...notesRequest,
+      source: { kind: 'pdf', pages: [{ page: 2, text: '', jpeg: 'AAAA' }, { page: 4, text: '', jpeg: 'AAAA' }] },
+    }));
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(generateLessonDraft).not.toHaveBeenCalled();
+  });
+
+  it('uses the lesson notes quota and returns a private draft to the authorized teacher', async () => {
+    generateLessonDraft.mockResolvedValue({ title: '社區防洪方案' });
+    const response = await draftLesson(draftRequest(notesRequest));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({ title: '社區防洪方案' });
+    expect(rpc).toHaveBeenCalledWith('claim_teacher_ai_generation', { p_kind: 'lesson_notes' });
+    expect(generateLessonDraft).toHaveBeenCalledWith(notesRequest);
   });
 });

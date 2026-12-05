@@ -13,13 +13,14 @@ import { LanguageProvider } from "@/app/contexts/LanguageContext";
 import LessonsPage from "./page";
 const mocks = vi.hoisted(() => ({
   select: vi.fn(),
+  insert: vi.fn(),
   update: vi.fn(),
   eq: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => ({
   supabase: () => ({
-    from: () => ({ select: mocks.select, update: mocks.update }),
+    from: () => ({ select: mocks.select, insert: mocks.insert, update: mocks.update }),
   }),
 }));
 vi.mock("@/hooks/use-toast", () => ({
@@ -69,6 +70,9 @@ beforeEach(() => {
   });
   mocks.update.mockReturnValue({ eq: mocks.eq });
   mocks.eq.mockResolvedValue({ error: null });
+  mocks.insert.mockImplementation(([values]) => ({
+    select: () => ({ single: async () => ({ data: { ...values, id: lesson.id }, error: null }) }),
+  }));
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
   vi.stubGlobal(
     "fetch",
@@ -99,7 +103,57 @@ async function edit() {
   );
   await screen.findByDisplayValue("問題二");
 }
+function openAdvancedSettings() {
+  fireEvent.click(screen.getByText("進階設定", { exact: true }));
+}
+
 describe("lesson editor experience", () => {
+  it("creates a lesson with a title, material and discussion question alone", async () => {
+    mocks.select.mockResolvedValue({ data: [], error: null });
+    render(<LanguageProvider><LessonsPage /></LanguageProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "建立課程" }));
+    expect(screen.getByText("進階設定").closest("details")?.open).toBe(false);
+    fireEvent.change(screen.getByLabelText("標題"), { target: { value: "開放時段" } });
+    fireEvent.change(screen.getByLabelText("教材 Markdown"), { target: { value: "# 圖書館個案\n\n比較早上與午休的借閱需求。" } });
+    fireEvent.change(screen.getByLabelText("挑戰題型"), { target: { value: "discussion" } });
+    fireEvent.change(screen.getByLabelText("核心問題"), { target: { value: "你支持哪個方案？" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "建立課程" })[0]);
+    await waitFor(() => expect(mocks.insert).toHaveBeenCalledOnce());
+    expect(mocks.insert.mock.calls[0][0][0]).toMatchObject({
+      title: "開放時段",
+      duration: 30,
+      level: "Beginner",
+      description: "比較早上與午休的借閱需求。",
+      topics: [],
+      metadata: { learning_flow: "content_first", challenge_type: "discussion" },
+    });
+  });
+
+  it("previews AI content before applying and keeps a previously written challenge", async () => {
+    await edit();
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        title: "生成的標題",
+        cardDescription: "生成的摘要",
+        learningObjective: "生成的學習目標",
+        markdownContent: "生成的教材內容",
+        practiceExercise: { question: "生成的題目", answer: "答案", explanation: "解釋" },
+      }),
+    } as Response);
+    fireEvent.click(screen.getByRole("button", { name: "AI 起草" }));
+    fireEvent.change(screen.getByLabelText("課程主題或教材筆記"), { target: { value: "條件判斷" } });
+    fireEvent.click(screen.getByRole("button", { name: "生成草稿" }));
+    await screen.findByText("生成的教材內容");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("教材 Markdown").value).toBe(lesson.markdown_content);
+    expect(mocks.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "套用並替換教材" }));
+    expect(screen.getByDisplayValue("生成的教材內容")).toBeTruthy();
+    expect(screen.getByDisplayValue(lesson.title)).toBeTruthy();
+    expect(screen.getByDisplayValue("問題一")).toBeTruthy();
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
   it("loads and saves all exercises without truncation", async () => {
     await edit();
     fireEvent.change(screen.getByLabelText("標題"), {
@@ -162,7 +216,8 @@ describe("lesson editor experience", () => {
   });
   it("saves manually-written exercises even when the AI prompt field is left blank", async () => {
     await edit();
-    fireEvent.change(screen.getByLabelText("創建練習"), { target: { value: "" } });
+    openAdvancedSettings();
+    fireEvent.change(screen.getByLabelText("出題參考（選填）"), { target: { value: "" } });
     fireEvent.click(screen.getAllByRole("button", { name: "儲存變更" })[0]);
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
     expect(mocks.toast).not.toHaveBeenCalledWith(
@@ -188,6 +243,7 @@ describe("lesson editor experience", () => {
       error: null,
     });
     await edit();
+    openAdvancedSettings();
     const toggle = screen.getByRole("switch", { name: "顯示互動教材", checked: true });
     expect(screen.getByRole("link", { name: "預覽互動教材" }).getAttribute("href")).toBe(url);
     fireEvent.click(toggle);
@@ -200,6 +256,7 @@ describe("lesson editor experience", () => {
     const patch = mocks.update.mock.calls[0][0];
     expect(patch).toMatchObject({ genially_link: "", metadata: { genially_link: url } });
     fireEvent.click(await screen.findByRole("button", { name: "編輯" }));
+    openAdvancedSettings();
     await screen.findByRole("switch", { name: "顯示互動教材", checked: false });
     fireEvent.click(screen.getByRole("switch", { name: "顯示互動教材" }));
     expect(screen.getByDisplayValue(url)).toBeTruthy();
@@ -211,6 +268,7 @@ describe("lesson editor experience", () => {
     await edit();
     fireEvent.click(screen.getAllByRole("button", { name: "取消" })[0]);
     fireEvent.click(await screen.findByRole("button", { name: "建立課程" }));
+    openAdvancedSettings();
     expect(screen.getByRole("switch", { name: "顯示互動教材", checked: false })).toBeTruthy();
     expect(screen.getByLabelText<HTMLSelectElement>("學習順序").value).toBe("content_first");
     expect(screen.queryByDisplayValue(url)).toBeNull();
@@ -218,6 +276,7 @@ describe("lesson editor experience", () => {
 
   it("validates an enabled material and saves the learning sequence shown in the preview", async () => {
     await edit();
+    openAdvancedSettings();
     fireEvent.click(screen.getByRole("switch", { name: "顯示互動教材" }));
     fireEvent.click(screen.getAllByRole("button", { name: "儲存變更" })[0]);
     await screen.findByText("請輸入有效的 HTTPS 教材連結。");
@@ -275,6 +334,7 @@ describe("lesson editor experience", () => {
 
   it("saves learning design without overwriting game builder metadata", async () => {
     await edit();
+    openAdvancedSettings();
     fireEvent.change(screen.getByLabelText("學生完成後能做到什麼"), {
       target: { value: "能建立完整的 IF 判斷公式" },
     });

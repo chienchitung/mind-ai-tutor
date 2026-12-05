@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,8 +15,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldErrors } from 'react-hook-form';
+import { LessonDraftDialog } from '@/components/lessons/LessonDraftDialog';
 import { LessonDraftPreview, type LessonEditorValues } from '@/components/lessons/LessonDraftPreview';
+import type { LessonDraft } from '@/lib/lesson-draft';
+import { lessonCardSummary } from '@/lib/lesson-card-summary';
 import * as z from 'zod';
 import { useLanguage } from '@/app/contexts/LanguageContext';
 import { useTranslation } from '@/lib/translations';
@@ -35,7 +38,7 @@ import { interactiveMaterialUrl, lessonChallengeTypes, lessonLearningFlows, read
 // (English, untranslated) "Required" message instead - passing `error`
 // covers that path too, so the translated message is used either way.
 function requiredString(message: string) {
-  return z.string({ error: message }).min(1, message);
+  return z.string({ error: message }).refine(value => Boolean(value.trim()), message);
 }
 function requiredNumber(message: string) {
   return z.number({ error: message }).min(1, message);
@@ -130,6 +133,7 @@ export default function LessonsPage() {
   const { t } = useTranslation(language);
   const [markdownEditorMode, setMarkdownEditorMode] = useState<'edit' | 'preview'>('edit');
   const [saveError, setSaveError] = useState<string | null>(null);
+  const advancedSettings = useRef<HTMLDetailsElement>(null);
   const markdownTexts = useMemo(() => ({
     label: t('markdown_label'),
     placeholder: t('markdown_placeholder'),
@@ -145,48 +149,37 @@ export default function LessonsPage() {
 
   // Which field the error-summary links should jump to and focus - the
   // first invalid field in that section, not just "somewhere in there".
-  function firstBasicsErrorField(errors: typeof form.formState.errors) {
-    return (['title', 'cardDescription', 'duration', 'level', 'topics'] as const)
+  function firstAdvancedErrorField(errors: FieldErrors<LessonEditorValues>) {
+    return (['cardDescription', 'duration', 'level', 'topics', 'learningObjective', 'mentorMessage', 'learningFlow', 'geniallyLink'] as const)
       .find((key) => errors[key]) ?? null;
   }
-  function firstDesignErrorField(errors: typeof form.formState.errors) {
-    return (['learningObjective', 'mentorMessage', 'learningFlow'] as const)
-      .find((key) => errors[key]) ?? null;
-  }
-  function firstPracticeErrorField(errors: typeof form.formState.errors): string | null {
-    if (errors.teachingContent) return 'teachingContent';
+  function firstPracticeErrorField(errors: FieldErrors<LessonEditorValues>): string | null {
     const practiceErrors = errors.practiceExercises;
     if (Array.isArray(practiceErrors)) {
       for (let index = 0; index < practiceErrors.length; index++) {
         const exerciseError = practiceErrors[index] as Record<string, unknown> | null | undefined;
         if (!exerciseError) continue;
         const field = (['question', 'answer', 'explanation'] as const).find((key) => exerciseError[key]);
-        if (field) return `practiceExercises.${index}.${field}`;
+        if (field) return `exercise-${index}-${field}`;
       }
     }
-    return practiceErrors ? 'practiceExercises' : null;
+    return practiceErrors ? 'lesson-practice' : null;
   }
 
   // Form schema with translated validation messages
   const lessonFormSchema = z.object({
     title: requiredString(t('required_title')),
-    cardDescription: requiredString(t('required_lesson_card_summary')).max(160, t('lesson_card_summary_too_long')),
+    cardDescription: z.string().max(160, t('lesson_card_summary_too_long')),
     markdownContent: requiredString(t('required_content')),
     duration: requiredNumber(t('duration') + t('field_required')),
     level: requiredString(t('level') + t('field_required')),
-    topics: requiredString(t('required_topics')),
+    topics: z.string(),
     showInteractiveMaterial: z.boolean(),
     geniallyLink: z.string(),
     learningFlow: z.enum(lessonLearningFlows),
     challengeType: z.enum(lessonChallengeTypes),
-    learningObjective: requiredString(language === 'zh-TW' ? '請填寫學生完成後能做到的事' : 'Describe what students can do after this lesson').max(200),
+    learningObjective: z.string().max(200),
     mentorMessage: z.string().max(300),
-    // No .min(1) here on purpose: only the "生成練習題" button actually
-    // needs this field, and it has its own guard (below) before calling
-    // Gemini. A teacher who writes every question by hand should be able
-    // to save without ever touching it. Left as a plain (non-optional)
-    // string, not .optional(), since the field is always a controlled
-    // string ("" by default) and LessonEditorValues expects it as such.
     teachingContent: z.string(),
     // Each field gets its own message (not the array-level "at least one
     // exercise" text reused as a suffix, which read as a non-sequitur -
@@ -226,12 +219,57 @@ export default function LessonsPage() {
   const form = useForm<z.infer<typeof lessonFormSchema>>({
     resolver: zodResolver(lessonFormSchema),
     defaultValues: defaultLessonValues,
+    shouldFocusError: false,
   });
 
   const role = editingLesson?.metadata?.game_role;
   const lessonRole = role === 'intro' || role === 'final' ? role : 'standard';
   const interactivePreview = interactiveMaterialUrl(form.watch('geniallyLink'));
   const discussion = form.watch('challengeType') === 'discussion';
+
+  function hasExerciseDraft(exercises: PracticeExercise[], openDiscussion: boolean) {
+    const visibleExercises = openDiscussion ? exercises.slice(0, 1) : exercises;
+    return visibleExercises.some(exercise => Object.values(exercise).some(text => text.trim()));
+  }
+
+  function getDraftInputs() {
+    const { title, level, challengeType, markdownContent, practiceExercises } = form.getValues();
+    return {
+      settings: { title, level, challengeType },
+      hasMaterial: Boolean(markdownContent.trim()),
+      hasExercise: hasExerciseDraft(practiceExercises, challengeType === 'discussion'),
+    };
+  }
+
+  function applyDraft(draft: LessonDraft) {
+    const change = { shouldDirty: true, shouldValidate: true };
+    for (const field of ['title', 'cardDescription', 'learningObjective'] as const) {
+      if (!form.getValues(field).trim()) form.setValue(field, draft[field], change);
+    }
+    form.setValue('markdownContent', draft.markdownContent, change);
+    setMarkdownEditorMode('edit');
+    const current = form.getValues('practiceExercises');
+    if (!hasExerciseDraft(current, discussion)) {
+      const updated = [draft.practiceExercise, ...current.slice(1)];
+      setPracticeExercises(updated);
+      form.setValue('practiceExercises', updated, change);
+    }
+    toast({ title: language === 'zh-TW' ? '草稿已套用，可繼續編輯。' : 'Draft applied. You can keep editing.' });
+  }
+
+  function focusAdvancedField(field: NonNullable<ReturnType<typeof firstAdvancedErrorField>>) {
+    if (advancedSettings.current) advancedSettings.current.open = true;
+    form.setFocus(field);
+  }
+
+  function focusInvalidField(errors: FieldErrors<LessonEditorValues>) {
+    const exercise = firstPracticeErrorField(errors);
+    const advanced = firstAdvancedErrorField(errors);
+    if (errors.title) form.setFocus('title');
+    else if (errors.markdownContent) form.setFocus('markdownContent');
+    else if (exercise) document.getElementById(exercise)?.focus();
+    else if (advanced) focusAdvancedField(advanced);
+  }
 
   const confirmLeave = useUnsavedChanges(showEditForm && form.formState.isDirty, showEditForm && (form.formState.isSubmitting || isGenerating));
   const closeEditor = () => {
@@ -311,7 +349,7 @@ export default function LessonsPage() {
         title: editingLesson.title,
         cardDescription: editingLesson.description || '',
         markdownContent: editingLesson.markdown_content || '',
-        duration: editingLesson.duration,
+        duration: editingLesson.duration > 0 ? editingLesson.duration : defaultLessonValues.duration,
         level: editingLesson.level,
         topics: editingLesson.topics.join(', '),
         showInteractiveMaterial: Boolean(interactiveMaterialUrl(editingLesson.genially_link)),
@@ -319,7 +357,7 @@ export default function LessonsPage() {
         learningFlow: readLearningFlow(editingLesson.metadata?.learning_flow)
           ?? (editingLesson.metadata?.game_role === 'final' && !interactiveMaterialUrl(editingLesson.genially_link) ? 'content_first' : 'challenge_first'),
         challengeType: readLessonChallengeType(editingLesson.metadata?.challenge_type),
-        learningObjective: typeof editingLesson.metadata?.learning_objective === 'string' ? editingLesson.metadata.learning_objective : editingLesson.description || '',
+        learningObjective: typeof editingLesson.metadata?.learning_objective === 'string' ? editingLesson.metadata.learning_objective : '',
         mentorMessage: typeof editingLesson.metadata?.mentor_message === 'string' ? editingLesson.metadata.mentor_message : '',
         teachingContent: editingLesson.teaching_content,
         practiceExercises: exercises,
@@ -373,17 +411,20 @@ export default function LessonsPage() {
       const supabaseWithTypes = supabaseClient as any;
       
       // Convert topics string to array
-      const topicsArray = values.topics.split(/[,，]/).map(topic => topic.trim());
+      const topicsArray = values.topics.split(/[,，]/).map(topic => topic.trim()).filter(Boolean);
+      const title = values.title.trim();
+      const summary = values.cardDescription.trim()
+        || lessonCardSummary(values.markdownContent, title, language === 'zh-TW');
       
       // Basic lesson data that should work with any schema
       const basicLessonData = {
-        title: values.title,
+        title,
         duration: values.duration,
         level: values.level,
         // Topics might need to be stored as a string in some DB schemas
         topics: topicsArray,
         // Keep description for backward-compat or DB constraints
-        description: values.cardDescription.trim(),
+        description: summary,
       } as any;
 
       const savedLink = values.geniallyLink.trim();
@@ -396,7 +437,7 @@ export default function LessonsPage() {
         teaching_content: values.teachingContent,
         practice_exercises: values.practiceExercises,
         markdown_content: values.markdownContent || '',
-        card_description: values.cardDescription.trim(),
+        card_description: summary,
         learning_objective: values.learningObjective.trim(),
         mentor_message: values.mentorMessage.trim(),
       };
@@ -459,7 +500,7 @@ export default function LessonsPage() {
         const processedInserted: Lesson = {
           id: inserted.id,
           title: inserted.title,
-          description: inserted.description ?? values.cardDescription.trim(),
+          description: inserted.description ?? summary,
           duration: inserted.duration ?? basicLessonData.duration,
           level: inserted.level ?? basicLessonData.level,
           topics: Array.isArray(inserted.topics) ? inserted.topics : (typeof inserted.topics === 'string' ? safeParse(inserted.topics, []) : []),
@@ -662,12 +703,11 @@ export default function LessonsPage() {
             <div className="min-h-[60vh]">
               <EditorWorkspace
                 title={editingLesson ? t('edit_lesson') : t('create_lesson')}
-                description={language === 'zh-TW' ? '先定義學生任務，再安排教材與理解檢查。' : 'Define the student mission before arranging content and checks.'}
+                description={language === 'zh-TW' ? '填寫課名、教材和挑戰題，即可建立課程。' : 'Add a title, lesson material, and a challenge to create a lesson.'}
                 sections={[
                   { id: 'lesson-basics', label: language === 'zh-TW' ? '基本資料' : 'Basics' },
-                  { id: 'lesson-design', label: language === 'zh-TW' ? '學習設計' : 'Learning design' },
                   { id: 'lesson-content', label: language === 'zh-TW' ? '教材內容' : 'Content' },
-                  { id: 'lesson-practice', label: language === 'zh-TW' ? '練習題' : 'Practice' },
+                  { id: 'lesson-practice', label: language === 'zh-TW' ? '挑戰題' : 'Challenge' },
                 ]}
                 actions={<>
                   <span role="status" className={`inline-flex items-center gap-1.5 text-xs ${saveError ? 'text-destructive' : form.formState.isDirty ? 'text-amber-700' : 'text-emerald-700'}`}>
@@ -690,15 +730,13 @@ export default function LessonsPage() {
                 </>}
               />
               
-              <LessonDraftPreview control={form.control} role={lessonRole} />
-
               <Card className="shadow-none">
                 <CardContent className="pt-5 md:pt-6">
               <Form {...form}>
-                <form id="lesson-editor-form" onSubmit={form.handleSubmit(onSubmit)} aria-busy={form.formState.isSubmitting}>
+                <form id="lesson-editor-form" onSubmit={form.handleSubmit(onSubmit, focusInvalidField)} aria-busy={form.formState.isSubmitting} noValidate>
                   {Object.keys(form.formState.errors).some(field => field !== 'geniallyLink') && (() => {
-                    const basicsField = firstBasicsErrorField(form.formState.errors);
-                    const designField = firstDesignErrorField(form.formState.errors);
+                    const basicsField = form.formState.errors.title;
+                    const advancedField = firstAdvancedErrorField(form.formState.errors);
                     const practiceField = firstPracticeErrorField(form.formState.errors);
                     const contentField = form.formState.errors.markdownContent ? 'markdownContent' : null;
                     // Clicking jumps to AND focuses the first invalid field in that
@@ -709,13 +747,13 @@ export default function LessonsPage() {
                         <p className="font-medium">{language === 'zh-TW' ? '尚有欄位需要修正，請檢查以下區塊：' : 'Please check these sections before saving:'}</p>
                         <div className="mt-2 flex flex-wrap gap-3">
                           {basicsField && (
-                            <a href="#lesson-basics" className="underline" onClick={(event) => { event.preventDefault(); form.setFocus(basicsField); }}>
+                            <a href="#lesson-basics" className="underline" onClick={(event) => { event.preventDefault(); form.setFocus('title'); }}>
                               {language === 'zh-TW' ? '基本資料' : 'Basics'}
                             </a>
                           )}
-                          {designField && (
-                            <a href="#lesson-design" className="underline" onClick={(event) => { event.preventDefault(); form.setFocus(designField); }}>
-                              {language === 'zh-TW' ? '學習設計' : 'Learning design'}
+                          {advancedField && advancedField !== 'geniallyLink' && (
+                            <a href="#lesson-advanced" className="underline" onClick={(event) => { event.preventDefault(); focusAdvancedField(advancedField); }}>
+                              {language === 'zh-TW' ? '檢查進階設定' : 'Check advanced settings'}
                             </a>
                           )}
                           {contentField && (
@@ -724,8 +762,8 @@ export default function LessonsPage() {
                             </a>
                           )}
                           {practiceField && (
-                            <a href="#lesson-practice" className="underline" onClick={(event) => { event.preventDefault(); form.setFocus(practiceField as any); }}>
-                              {language === 'zh-TW' ? '練習題' : 'Practice'}
+                            <a href="#lesson-practice" className="underline" onClick={(event) => { event.preventDefault(); document.getElementById(practiceField)?.focus(); }}>
+                              {language === 'zh-TW' ? '挑戰題' : 'Challenge'}
                             </a>
                           )}
                         </div>
@@ -734,232 +772,45 @@ export default function LessonsPage() {
                   })()}
                   <fieldset disabled={form.formState.isSubmitting} className="space-y-4 min-w-0">
                   <section id="lesson-basics" className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">
-                    <div>
-                      <h3 className="font-semibold">{language === 'zh-TW' ? '基本資料' : 'Lesson basics'}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{language === 'zh-TW' ? '設定學生在列表中會先看到的資訊。' : 'Set the information students see first in the lesson list.'}</p>
-                    </div>
-                  <div className="grid md:grid-cols-2 gap-4">
-                    <FormField
-                      control={form.control}
-                      name="title"
-                      render={({ field }: { field: any }) => (
-                        <FormItem>
-                          <FormLabel>{t('title')}</FormLabel>
-                          <FormControl>
-                            <Input placeholder={t('enter_lesson_title')} {...field} />
-                          </FormControl>
-                          {form.formState.errors.title && (
-                            <p className="text-sm font-medium text-destructive">{t('required_title')}</p>
-                          )}
-                        </FormItem>
-                      )}
-                    />
-                    
-                    <div className="grid grid-cols-2 gap-4">
+                    <h3 className="font-semibold">{language === 'zh-TW' ? '基本資料' : 'Lesson basics'}</h3>
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <FormField
                         control={form.control}
-                        name="duration"
+                        name="title"
                         render={({ field }: { field: any }) => (
                           <FormItem>
-                            <FormLabel>{t('duration')} ({t('minutes')})</FormLabel>
+                            <FormLabel>{t('title')}</FormLabel>
                             <FormControl>
-                              <Input 
-                                type="number" 
-                                {...field}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => field.onChange(parseInt(e.target.value))}
-                              />
+                              <Input placeholder={t('enter_lesson_title')} {...field} />
                             </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      
-                      <FormField
-                        control={form.control}
-                        name="level"
-                        render={({ field }: { field: any }) => (
-                          <FormItem>
-                            <FormLabel>{t('level')}</FormLabel>
-                            <Select
-                              onValueChange={field.onChange}
-                              value={field.value}
-                            >
-                              <FormControl>
-                                <SelectTrigger>
-                                  <SelectValue placeholder={t('select_level')} />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectItem value="Beginner">{t('beginner')}</SelectItem>
-                                <SelectItem value="Intermediate">{t('intermediate')}</SelectItem>
-                                <SelectItem value="Advanced">{t('advanced')}</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
-                  </div>
-
-                  <FormField
-                    control={form.control}
-                    name="cardDescription"
-                    render={({ field }: { field: any }) => (
-                      <FormItem>
-                        <FormLabel>{t('lesson_card_summary')}</FormLabel>
-                        <FormControl>
-                          <Textarea
-                            placeholder={t('lesson_card_summary_placeholder')}
-                            className="min-h-20"
-                            maxLength={160}
-                            {...field}
-                          />
-                        </FormControl>
-                        <p className="text-xs text-muted-foreground">
-                          {t('lesson_card_summary_help')} · {field.value?.length ?? 0}/160
-                        </p>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  
-                  <div className="grid md:grid-cols-2 gap-4">
-                    <FormField
-                      control={form.control}
-                      name="topics"
-                      render={({ field }: { field: any }) => (
-                        <FormItem>
-                          <FormLabel>{t('topics')} ({t('comma_separated')})</FormLabel>
-                          <FormControl>
-                            <Input 
-                              placeholder={t('topics_placeholder')}
-                              {...field} 
-                            />
-                          </FormControl>
-                          {form.formState.errors.topics && (
-                            <p className="text-sm font-medium text-destructive">{t('required_topics')}</p>
-                          )}
-                        </FormItem>
-                      )}
-                    />
-
-                  </div>
-                  </section>
-
-                  <section id="lesson-design" className="scroll-mt-24 lg:scroll-mt-64 space-y-5 rounded-xl border border-border/70 p-4 sm:p-5">
-                    <div>
-                      <h3 className="font-semibold">{language === 'zh-TW' ? '學習設計' : 'Learning design'}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{language === 'zh-TW' ? '設定學生進入關卡後先做什麼，以及 AI 助教如何引導。' : 'Set what students do first and how the AI tutor guides them.'}</p>
-                    </div>
-
-                    {lessonRole !== 'intro' && (
-                      <FormField
-                        control={form.control}
-                        name="learningFlow"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{language === 'zh-TW' ? '學習順序' : 'Learning sequence'}</FormLabel>
-                            <FormControl>
-                              <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:max-w-xs" {...field}>
-                                <option value="content_first">{language === 'zh-TW' ? '先讀教材' : 'Read the materials first'}</option>
-                                <option value="challenge_first">{language === 'zh-TW' ? '先做任務' : 'Try the mission first'}</option>
-                              </select>
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    )}
-
-                    <FormField
-                      control={form.control}
-                      name="learningObjective"
-                      render={({ field }: { field: any }) => (
-                        <FormItem>
-                          <FormLabel>{language === 'zh-TW' ? '學生完成後能做到什麼' : 'Student outcome'}</FormLabel>
-                          <FormControl>
-                            <Textarea className="min-h-20" maxLength={200} placeholder={language === 'zh-TW' ? '例如：能使用 IF 函數，依條件自動顯示通過或待加強。' : 'Example: Use IF to display a result based on a condition.'} {...field} />
-                          </FormControl>
-                          <p className="text-xs text-muted-foreground">{language === 'zh-TW' ? '這段文字會顯示在學生關卡頂部。' : 'Shown at the top of the student mission.'} · {field.value?.length ?? 0}/200</p>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name="mentorMessage"
-                      render={({ field }: { field: any }) => (
-                        <FormItem>
-                          <FormLabel>{language === 'zh-TW' ? 'AI 助教開場引導' : 'AI tutor opening message'}</FormLabel>
-                          <FormControl><Textarea className="min-h-20" maxLength={300} placeholder={language === 'zh-TW' ? '例如：先找出判斷條件，再決定條件成立與不成立時要顯示什麼。' : 'Guide the student without giving away the answer.'} {...field} /></FormControl>
-                          <p className="text-xs text-muted-foreground">{language === 'zh-TW' ? '學生打開樣板專屬 AI 助教時會先看到這句話；建議給方向，不要直接寫答案。留白時使用該角色的預設引導。' : 'Shown when students open the template-specific AI tutor. Give direction without revealing the answer. Leave blank to use that character’s default.'}</p>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <div className="flex gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-950">
-                      <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-                      <div>
-                        <p className="font-medium">{language === 'zh-TW' ? '目前通關條件' : 'Current completion rule'}</p>
-                        <p className="mt-1 leading-6 text-emerald-900/80">
-                          {lessonRole === 'intro'
-                            ? (language === 'zh-TW' ? '學生閱讀並自行確認完成前導課程。' : 'Students review and confirm the introduction.')
-                            : (language === 'zh-TW' ? '學生答對理解檢查後才會完成關卡。互動教材的觀看狀態不會單獨判定通關。' : 'Students complete the lesson after a correct knowledge check. Viewing an external activity alone does not complete it.')}
-                        </p>
-                      </div>
-                    </div>
-                  </section>
-                  
-                  {/* Markdown 內容編輯區塊 */}
-                  <section id="lesson-content" className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">
-                    <div>
-                      <h3 className="font-semibold">{language === 'zh-TW' ? '教材內容' : 'Lesson content'}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{language === 'zh-TW' ? '撰寫完整教學內容，並可隨時切換預覽。' : 'Write the full lesson and switch to preview at any time.'}</p>
-                    </div>
-                  <div className="space-y-3 rounded-lg border border-border/70 p-4">
-                    <FormField
-                      control={form.control}
-                      name="showInteractiveMaterial"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormControl>
-                            <button type="button" role="switch" aria-checked={field.value}
-                              ref={field.ref} onBlur={field.onBlur} onClick={() => {
-                                field.onChange(!field.value);
-                                if (field.value) form.clearErrors('geniallyLink');
-                              }}
-                              className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-md text-start text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                              <span>{language === 'zh-TW' ? '顯示互動教材' : 'Show interactive material'}</span>
-                              <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-muted-foreground/50 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform group-aria-checked:bg-primary group-aria-checked:after:translate-x-5" />
-                            </button>
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="geniallyLink"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('genially_link')}</FormLabel>
-                          <FormControl>
-                            <Input inputMode="url" placeholder={t('enter_genially_url')} {...field} />
-                          </FormControl>
-                          <div className="min-h-5">
-                            <FormMessage />
-                            {interactivePreview && (
-                              <a href={interactivePreview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-primary underline underline-offset-4">
-                                <ExternalLink size={14} aria-hidden="true" />{language === 'zh-TW' ? '預覽互動教材' : 'Preview interactive material'}
-                              </a>
+                            {form.formState.errors.title && (
+                              <p className="text-sm font-medium text-destructive">{t('required_title')}</p>
                             )}
-                          </div>
+                          </FormItem>
+                        )}
+                      />
+                      <FormField control={form.control} name="challengeType" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{language === 'zh-TW' ? '挑戰題型' : 'Challenge type'}</FormLabel>
+                          <FormControl>
+                            <select {...field} disabled={isGenerating} onChange={event => {
+                              field.onChange(event.target.value);
+                              form.clearErrors('practiceExercises');
+                            }} className="flex h-10 w-full max-w-xs rounded-md border border-input bg-background px-3 text-sm">
+                              <option value="standard">{language === 'zh-TW' ? '標準作答' : 'Standard answer'}</option>
+                              <option value="discussion">{language === 'zh-TW' ? '開放討論' : 'Open discussion'}</option>
+                            </select>
+                          </FormControl>
                         </FormItem>
-                      )}
-                    />
-                  </div>
+                      )} />
+                    </div>
+                  </section>
+
+                  <section id="lesson-content" className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <h3 className="font-semibold">{language === 'zh-TW' ? '教材內容' : 'Lesson content'}</h3>
+                      <LessonDraftDialog getInputs={getDraftInputs} onApply={applyDraft} disabled={isGenerating} />
+                    </div>
                   <FormField
                     control={form.control}
                     name="markdownContent"
@@ -991,7 +842,7 @@ export default function LessonsPage() {
                           </div>
                         </div>
                         <FormControl>
-                          <div className="border rounded-md relative z-10">
+                          <div ref={field.ref} tabIndex={-1} className="border rounded-md relative z-10">
                             {markdownEditorMode === 'edit' ? (
                               <div className="md:max-w-full overflow-x-auto">
                                 <MarkdownEditor
@@ -1021,56 +872,26 @@ export default function LessonsPage() {
                   />
                   </section>
 
-                  <section id="lesson-practice" className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">
+                  <section id="lesson-practice" tabIndex={-1} className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">
                     <div>
                       <h3 className="font-semibold">{language === 'zh-TW' ? '挑戰題' : 'Challenge'}</h3>
                     </div>
-                    <FormField control={form.control} name="challengeType" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{language === 'zh-TW' ? '挑戰題型' : 'Challenge type'}</FormLabel>
-                        <FormControl>
-                          <select {...field} disabled={isGenerating} onChange={event => {
-                            field.onChange(event.target.value);
-                            form.clearErrors('practiceExercises');
-                          }} className="flex h-10 w-full max-w-xs rounded-md border border-input bg-background px-3 text-sm">
-                            <option value="standard">{language === 'zh-TW' ? '標準作答' : 'Standard answer'}</option>
-                            <option value="discussion">{language === 'zh-TW' ? '開放討論' : 'Open discussion'}</option>
-                          </select>
-                        </FormControl>
-                      </FormItem>
-                    )} />
                     {discussion ? (
                       <p className="text-sm text-muted-foreground">{language === 'zh-TW' ? '學生提交觀點後完成關卡。有填討論參考時，會在提交後顯示。' : 'Students complete the mission after submitting their perspective. Any discussion notes appear after submission.'}</p>
                     ) : <>
-                  <FormField
-                    control={form.control}
-                    name="teachingContent"
-                    render={({ field }: { field: any }) => (
-                      <FormItem>
-                        <FormLabel>{t('create_exercise')}</FormLabel>
-                        <FormControl>
-                          <Textarea 
-                            placeholder={t('enter_teaching_summary')}
-                            {...field} 
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  
+                  <p className="text-sm text-muted-foreground">{language === 'zh-TW' ? '學生答對理解檢查後完成關卡。' : 'Students complete the mission after a correct knowledge check.'}</p>
                   <div className="flex justify-end">
                     <Button
                       type="button"
                       className="bg-black text-white hover:bg-black/90 transition-all duration-200 flex items-center"
                       disabled={isGenerating || form.formState.isSubmitting}
                       onClick={async () => {
-                        const content = form.getValues("teachingContent");
+                        const content = form.getValues("teachingContent").trim() || form.getValues("markdownContent").trim();
                         const level = form.getValues("level");
                         if (!content) {
                           toast({
                             title: t('content_required'),
-                            description: t('enter_teaching_content_first'),
+                            description: language === 'zh-TW' ? '請先填寫教材內容，再生成練習題。' : 'Add lesson material before generating an exercise.',
                             variant: "destructive",
                           });
                           return;
@@ -1148,6 +969,202 @@ export default function LessonsPage() {
                   </div>
                   </section>
                   
+                  <details ref={advancedSettings} id="lesson-advanced" className="scroll-mt-24 lg:scroll-mt-64 rounded-xl border border-border/70 p-4 sm:p-5">
+                    <summary className="cursor-pointer text-sm font-medium">{language === 'zh-TW' ? '進階設定' : 'Advanced settings'}</summary>
+                    <div className="mt-4 space-y-5">
+                  <div className="space-y-3 rounded-lg border border-border/70 p-4">
+                    <FormField
+                      control={form.control}
+                      name="showInteractiveMaterial"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <button type="button" role="switch" aria-checked={field.value}
+                              ref={field.ref} onBlur={field.onBlur} onClick={() => {
+                                field.onChange(!field.value);
+                                if (field.value) form.clearErrors('geniallyLink');
+                              }}
+                              className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-md text-start text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                              <span>{language === 'zh-TW' ? '顯示互動教材' : 'Show interactive material'}</span>
+                              <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-muted-foreground/50 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform group-aria-checked:bg-primary group-aria-checked:after:translate-x-5" />
+                            </button>
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="geniallyLink"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('genially_link')}</FormLabel>
+                          <FormControl>
+                            <Input inputMode="url" placeholder={t('enter_genially_url')} {...field} />
+                          </FormControl>
+                          <div className="min-h-5">
+                            <FormMessage />
+                            {interactivePreview && (
+                              <a href={interactivePreview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-primary underline underline-offset-4">
+                                <ExternalLink size={14} aria-hidden="true" />{language === 'zh-TW' ? '預覽互動教材' : 'Preview interactive material'}
+                              </a>
+                            )}
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <FormField
+                        control={form.control}
+                        name="duration"
+                        render={({ field }: { field: any }) => (
+                          <FormItem>
+                            <FormLabel>{t('duration')} ({t('minutes')})</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                {...field}
+                                value={Number.isFinite(field.value) ? field.value : ''}
+                                onChange={event => field.onChange(Math.trunc(event.target.valueAsNumber))}
+                                onBlur={() => {
+                                  if (!Number.isFinite(field.value)) field.onChange(defaultLessonValues.duration);
+                                  field.onBlur();
+                                }}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name="level"
+                        render={({ field }: { field: any }) => (
+                          <FormItem>
+                            <FormLabel>{t('level')}</FormLabel>
+                            <Select
+                              onValueChange={field.onChange}
+                              value={field.value}
+                            >
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder={t('select_level')} />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="Beginner">{t('beginner')}</SelectItem>
+                                <SelectItem value="Intermediate">{t('intermediate')}</SelectItem>
+                                <SelectItem value="Advanced">{t('advanced')}</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
+                  <FormField
+                    control={form.control}
+                    name="cardDescription"
+                    render={({ field }: { field: any }) => (
+                      <FormItem>
+                        <FormLabel>{t('lesson_card_summary')}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder={t('lesson_card_summary_placeholder')}
+                            className="min-h-20"
+                            maxLength={160}
+                            {...field}
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground">
+                          {language === 'zh-TW' ? '留白時會從教材內容擷取。' : 'Leave blank to use a summary from the lesson material.'} · {field.value?.length ?? 0}/160
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="topics"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('topics')} ({t('comma_separated')})</FormLabel>
+                        <FormControl><Input placeholder={t('topics_placeholder')} {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                    {lessonRole !== 'intro' && (
+                      <FormField
+                        control={form.control}
+                        name="learningFlow"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{language === 'zh-TW' ? '學習順序' : 'Learning sequence'}</FormLabel>
+                            <FormControl>
+                              <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:max-w-xs" {...field}>
+                                <option value="content_first">{language === 'zh-TW' ? '先讀教材' : 'Read the materials first'}</option>
+                                <option value="challenge_first">{language === 'zh-TW' ? '先做任務' : 'Try the mission first'}</option>
+                              </select>
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
+                    <FormField
+                      control={form.control}
+                      name="learningObjective"
+                      render={({ field }: { field: any }) => (
+                        <FormItem>
+                          <FormLabel>{language === 'zh-TW' ? '學生完成後能做到什麼' : 'Student outcome'}</FormLabel>
+                          <FormControl>
+                            <Textarea className="min-h-20" maxLength={200} placeholder={language === 'zh-TW' ? '例如：能使用 IF 函數，依條件自動顯示通過或待加強。' : 'Example: Use IF to display a result based on a condition.'} {...field} />
+                          </FormControl>
+                          <p className="text-xs text-muted-foreground">{language === 'zh-TW' ? '這段文字會顯示在學生關卡頂部。' : 'Shown at the top of the student mission.'} · {field.value?.length ?? 0}/200</p>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="mentorMessage"
+                      render={({ field }: { field: any }) => (
+                        <FormItem>
+                          <FormLabel>{language === 'zh-TW' ? 'AI 助教開場引導' : 'AI tutor opening message'}</FormLabel>
+                          <FormControl><Textarea className="min-h-20" maxLength={300} placeholder={language === 'zh-TW' ? '例如：先找出判斷條件，再決定條件成立與不成立時要顯示什麼。' : 'Guide the student without giving away the answer.'} {...field} /></FormControl>
+                          <p className="text-xs text-muted-foreground">{language === 'zh-TW' ? '學生打開樣板專屬 AI 助教時會先看到這句話；建議給方向，不要直接寫答案。留白時使用該角色的預設引導。' : 'Shown when students open the template-specific AI tutor. Give direction without revealing the answer. Leave blank to use that character’s default.'}</p>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  <FormField
+                    control={form.control}
+                    name="teachingContent"
+                    render={({ field }: { field: any }) => (
+                      <FormItem>
+                        <FormLabel>{language === 'zh-TW' ? '出題參考（選填）' : 'Exercise source notes (optional)'}</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder={t('enter_teaching_summary')}
+                            {...field}
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground">{language === 'zh-TW' ? '留白時會依教材內容生成練習題。' : 'Leave blank to generate exercises from the lesson material.'}</p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                    </div>
+                  </details>
+
+                  <LessonDraftPreview control={form.control} role={lessonRole} />
+
                   <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-card/95 py-4 backdrop-blur">
                     <Button 
                       type="button" 
@@ -1208,7 +1225,6 @@ export default function LessonsPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Badge variant="outline" className={getLevelColor(lesson.level)}>{translateLevel(lesson.level)}</Badge>
-                  {typeof lesson.metadata?.learning_objective !== 'string' && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">{language === 'zh-TW' ? '待補學習目標' : 'Outcome needed'}</Badge>}
                 </div>
                         {lesson.genially_link && (
                           <div className="mt-3 text-sm text-blue-600">
@@ -1267,7 +1283,6 @@ export default function LessonsPage() {
                               <Badge variant="outline" className={getLevelColor(lesson.level)}>
                                 {translateLevel(lesson.level)}
                               </Badge>
-                              {typeof lesson.metadata?.learning_objective !== 'string' && <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">{language === 'zh-TW' ? '待補學習目標' : 'Outcome needed'}</Badge>}
                             </div>
                             <p className="text-muted-foreground line-clamp-2">
                               {lesson.description}

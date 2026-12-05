@@ -4,6 +4,7 @@ import { useLanguage } from "@/app/contexts/LanguageContext";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, BookOpen, CheckCircle2, Gamepad2, Sparkles, Target } from "lucide-react";
 import { interactiveMaterialUrl, lessonTabs, type LessonChallengeType, type LessonLearningFlow } from "@/game-engine/src/lib/lesson-presentation";
+import { lessonCardSummary } from "@/lib/lesson-card-summary";
 
 export interface LessonEditorValues {
   title: string;
@@ -35,11 +36,12 @@ export function LessonDraftPreview({
   role: 'intro' | 'standard' | 'final';
 }) {
   const { language } = useLanguage();
-  const [title, summary, duration, level, topics, objective, showInteractive, geniallyLink, flow, exercises, mentorMessage, challengeType] = useWatch({
+  const [title, summary, markdown, duration, level, topics, objective, showInteractive, geniallyLink, flow, exercises, mentorMessage, challengeType] = useWatch({
     control,
-    name: ["title", "cardDescription", "duration", "level", "topics", "learningObjective", "showInteractiveMaterial", "geniallyLink", "learningFlow", "practiceExercises", "mentorMessage", "challengeType"],
+    name: ["title", "cardDescription", "markdownContent", "duration", "level", "topics", "learningObjective", "showInteractiveMaterial", "geniallyLink", "learningFlow", "practiceExercises", "mentorMessage", "challengeType"],
   });
   const zh = language === "zh-TW";
+  const cardSummary = summary.trim() || ((markdown.trim() || title.trim()) && lessonCardSummary(markdown, title.trim() || (zh ? '本課程' : 'this lesson'), zh));
   const levels: Record<string, string> = {
     Beginner: "初級",
     Intermediate: "中級",
@@ -73,7 +75,7 @@ export function LessonDraftPreview({
     },
   ];
   return (
-    <details open className="mb-6 rounded-2xl border bg-muted/20 p-4 sm:p-5">
+    <details className="rounded-xl border border-border/70 p-4 sm:p-5">
       <summary className="cursor-pointer text-sm font-medium">
         {zh
           ? "學生任務流程 · 即時預覽"
@@ -87,11 +89,11 @@ export function LessonDraftPreview({
             {String(topics || "").split(/[,，]/).map((topic) => topic.trim()).filter(Boolean).map((topic, i) => <Badge key={i} variant="secondary">{topic}</Badge>)}
           </div>
           <h3 className="break-words text-lg font-semibold">{title || (zh ? "課程名稱" : "Lesson title")}</h3>
-          <p className="break-words text-sm leading-6 text-muted-foreground">{summary || (zh ? "加入摘要，讓學生快速了解這一關。" : "Add a summary so students understand this mission.")}</p>
-          <div className="flex gap-3 rounded-lg border border-primary/15 bg-primary/5 p-3 text-sm">
+          <p className="break-words text-sm leading-6 text-muted-foreground">{cardSummary || (zh ? "摘要會在加入教材後自動帶入。" : "A summary will appear after you add material.")}</p>
+          {objective && <div className="flex gap-3 rounded-lg border border-primary/15 bg-primary/5 p-3 text-sm">
             <Target className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-            <div><span className="text-xs font-medium text-muted-foreground">{zh ? "完成目標" : "Outcome"}</span><p className="mt-1 leading-6">{objective || (zh ? "填寫學生完成後能做到的事。" : "Describe what students can do after this lesson.")}</p></div>
-          </div>
+            <div><span className="text-xs font-medium text-muted-foreground">{zh ? "完成目標" : "Outcome"}</span><p className="mt-1 leading-6">{objective}</p></div>
+          </div>}
           {mentorMessage && <div className="flex gap-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900"><Sparkles className="mt-0.5 h-4 w-4 shrink-0" /><p className="leading-6">AI 助教：{mentorMessage}</p></div>}
         </div>
 
