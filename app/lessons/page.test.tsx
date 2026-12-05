@@ -188,11 +188,12 @@ describe("lesson editor experience", () => {
       error: null,
     });
     await edit();
-    const toggle = screen.getByRole<HTMLInputElement>("switch", { name: "顯示互動教材" });
-    expect(toggle.checked).toBe(true);
+    const toggle = screen.getByRole("switch", { name: "顯示互動教材", checked: true });
     expect(screen.getByRole("link", { name: "預覽互動教材" }).getAttribute("href")).toBe(url);
     fireEvent.click(toggle);
-    expect(screen.queryByLabelText("Genially／Canva 連結")).toBeNull();
+    expect(screen.getByRole("switch", { name: "顯示互動教材", checked: false })).toBe(toggle);
+    expect(screen.getByLabelText<HTMLInputElement>("Genially／Canva 連結").value).toBe(url);
+    expect(mocks.update).not.toHaveBeenCalled();
     expect(screen.queryByText("查看互動教材")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "儲存變更" })[0]);
     await waitFor(() => expect(mocks.update).toHaveBeenCalled());
@@ -210,7 +211,7 @@ describe("lesson editor experience", () => {
     await edit();
     fireEvent.click(screen.getAllByRole("button", { name: "取消" })[0]);
     fireEvent.click(await screen.findByRole("button", { name: "建立課程" }));
-    expect(screen.getByRole<HTMLInputElement>("switch", { name: "顯示互動教材" }).checked).toBe(false);
+    expect(screen.getByRole("switch", { name: "顯示互動教材", checked: false })).toBeTruthy();
     expect(screen.getByLabelText<HTMLSelectElement>("學習順序").value).toBe("content_first");
     expect(screen.queryByDisplayValue(url)).toBeNull();
   });

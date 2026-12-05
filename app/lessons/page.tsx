@@ -214,8 +214,7 @@ export default function LessonsPage() {
 
   const role = editingLesson?.metadata?.game_role;
   const lessonRole = role === 'intro' || role === 'final' ? role : 'standard';
-  const showInteractiveMaterial = form.watch('showInteractiveMaterial');
-  const interactivePreview = showInteractiveMaterial ? interactiveMaterialUrl(form.watch('geniallyLink')) : null;
+  const interactivePreview = interactiveMaterialUrl(form.watch('geniallyLink'));
 
   const confirmLeave = useUnsavedChanges(showEditForm && form.formState.isDirty, showEditForm && (form.formState.isSubmitting || isGenerating));
   const closeEditor = () => {
@@ -680,12 +679,11 @@ export default function LessonsPage() {
                 <CardContent className="pt-5 md:pt-6">
               <Form {...form}>
                 <form id="lesson-editor-form" onSubmit={form.handleSubmit(onSubmit)} aria-busy={form.formState.isSubmitting}>
-                  {Object.keys(form.formState.errors).length > 0 && (() => {
+                  {Object.keys(form.formState.errors).some(field => field !== 'geniallyLink') && (() => {
                     const basicsField = firstBasicsErrorField(form.formState.errors);
                     const designField = firstDesignErrorField(form.formState.errors);
                     const practiceField = firstPracticeErrorField(form.formState.errors);
-                    const contentField = form.formState.errors.markdownContent ? 'markdownContent'
-                      : form.formState.errors.geniallyLink ? 'geniallyLink' : null;
+                    const contentField = form.formState.errors.markdownContent ? 'markdownContent' : null;
                     // Clicking jumps to AND focuses the first invalid field in that
                     // section (form.setFocus scrolls the input into view itself),
                     // instead of just landing somewhere near the top of the section.
@@ -904,6 +902,47 @@ export default function LessonsPage() {
                       <h3 className="font-semibold">{language === 'zh-TW' ? '教材內容' : 'Lesson content'}</h3>
                       <p className="mt-1 text-sm text-muted-foreground">{language === 'zh-TW' ? '撰寫完整教學內容，並可隨時切換預覽。' : 'Write the full lesson and switch to preview at any time.'}</p>
                     </div>
+                  <div className="space-y-3 rounded-lg border border-border/70 p-4">
+                    <FormField
+                      control={form.control}
+                      name="showInteractiveMaterial"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <button type="button" role="switch" aria-checked={field.value}
+                              ref={field.ref} onBlur={field.onBlur} onClick={() => {
+                                field.onChange(!field.value);
+                                if (field.value) form.clearErrors('geniallyLink');
+                              }}
+                              className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-md text-start text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                              <span>{language === 'zh-TW' ? '顯示互動教材' : 'Show interactive material'}</span>
+                              <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-muted-foreground/50 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform group-aria-checked:bg-primary group-aria-checked:after:translate-x-5" />
+                            </button>
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="geniallyLink"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('genially_link')}</FormLabel>
+                          <FormControl>
+                            <Input inputMode="url" placeholder={t('enter_genially_url')} {...field} />
+                          </FormControl>
+                          <div className="min-h-5">
+                            <FormMessage />
+                            {interactivePreview && (
+                              <a href={interactivePreview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-primary underline underline-offset-4">
+                                <ExternalLink size={14} aria-hidden="true" />{language === 'zh-TW' ? '預覽互動教材' : 'Preview interactive material'}
+                              </a>
+                            )}
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                  </div>
                   <FormField
                     control={form.control}
                     name="markdownContent"
@@ -963,47 +1002,6 @@ export default function LessonsPage() {
                       </FormItem>
                     )}
                   />
-                  <div className="space-y-3 rounded-lg border border-border/70 p-4">
-                    <FormField
-                      control={form.control}
-                      name="showInteractiveMaterial"
-                      render={({ field }) => (
-                        <FormItem className="flex items-center gap-3 space-y-0">
-                          <FormLabel className="flex flex-1 cursor-pointer items-center justify-between gap-3">
-                            {language === 'zh-TW' ? '顯示互動教材' : 'Show interactive material'}
-                            <FormControl>
-                              <input type="checkbox" role="switch" className="peer sr-only" name={field.name} ref={field.ref}
-                                checked={field.value} onBlur={field.onBlur} onChange={event => {
-                                  field.onChange(event.target.checked);
-                                  if (!event.target.checked) form.clearErrors('geniallyLink');
-                                }} />
-                            </FormControl>
-                            <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-muted-foreground/50 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-5 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring" />
-                          </FormLabel>
-                        </FormItem>
-                      )}
-                    />
-                    {showInteractiveMaterial && (
-                      <FormField
-                        control={form.control}
-                        name="geniallyLink"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('genially_link')}</FormLabel>
-                            <FormControl>
-                              <Input inputMode="url" placeholder={t('enter_genially_url')} {...field} />
-                            </FormControl>
-                            <FormMessage />
-                            {interactivePreview && (
-                              <a href={interactivePreview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-primary underline underline-offset-4">
-                                <ExternalLink size={14} aria-hidden="true" />{language === 'zh-TW' ? '預覽互動教材' : 'Preview interactive material'}
-                              </a>
-                            )}
-                          </FormItem>
-                        )}
-                      />
-                    )}
-                  </div>
                   </section>
 
                   <section id="lesson-practice" className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">
