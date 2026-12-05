@@ -92,7 +92,7 @@
 .lesson-shell .lesson-chat-close-button { width:38px; padding:0; }
 .lesson-avatar-large { width:54px; height:54px; flex-shrink:0; }
 .lesson-avatar-small { width:36px; height:36px; flex-shrink:0; }
-.lesson-chat-scroll { padding:16px 12px; }
+.lesson-chat-scroll { padding:16px 12px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-gutter:stable; }
 .lesson-chat-help { font-size:12px; line-height:1.7; color:#617487; }
 .lesson-chat-help summary { cursor:pointer; color:#365b73; }
 .lesson-chat-help p { margin:8px 0; }

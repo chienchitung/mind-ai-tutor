@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Star, ChevronRight, ChevronLeft, FileSpreadsheet, Trophy, X, Gift, CheckCircle, Image as ImageIcon, Maximize2, Minimize2, Send, Zap } from 'lucide-react'
 import { lessons as legacyLessons } from '@/data/lessons'
 import { useRouter } from 'next/navigation'
@@ -35,13 +34,12 @@ import type { GameVisualTemplate } from '@/types/game'
 import { experienceForTemplate } from '@/lib/template-experience'
 import { GameLoadingShell } from '@/components/GameLoadingShell'
 import { remarkTutorLooseStrong } from '@/lib/tutor-markdown'
+import { tutorLessonInfo, type ChatContext } from '@/lib/tutor-context'
 
 const ChatMessage = ({ message, isUser, imageUrl, template }: { message: string; isUser: boolean; imageUrl?: string; template: GameVisualTemplate }) => {
   const [isTyping, setIsTyping] = useState(!isUser);
   const [displayedMessage, setDisplayedMessage] = useState('');
   const [isVisible, setIsVisible] = useState(false);
-  const messageRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     setIsVisible(true);
     if (!isUser) {
@@ -52,8 +50,6 @@ const ChatMessage = ({ message, isUser, imageUrl, template }: { message: string;
         const timer = setTimeout(() => {
           setIsTyping(false);
           setDisplayedMessage(message);
-          // 當消息內容更新時滾動到底部
-          messageRef.current?.scrollIntoView({ behavior: 'smooth' });
         }, 800);
         return () => clearTimeout(timer);
       }
@@ -61,14 +57,11 @@ const ChatMessage = ({ message, isUser, imageUrl, template }: { message: string;
     } else {
       setIsTyping(false);
       setDisplayedMessage(message);
-      // 用戶消息立即滾動到底部
-      messageRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [message, isUser]);
 
   return (
     <div 
-      ref={messageRef}
       className={`message-container ${isUser ? 'user' : 'bot'} transition-all duration-300 ease-out ${
         isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
       }`}
@@ -257,17 +250,6 @@ const ChatMessage = ({ message, isUser, imageUrl, template }: { message: string;
     </div>
   );
 };
-
-// 定義聊天上下文介面
-interface ChatContext {
-  context: Array<{
-    content: string;
-    isUser: boolean;
-  }>;
-  lessonInfo: string;
-  gameTitle?: string;
-  tutorPrompt?: string;
-}
 
 // Add table rendering for practice exercises
 const formatExerciseContent = (content: string) => {
@@ -641,6 +623,24 @@ export default function ExcelLearningPlatform({
 
   const [chatInput, setChatInput] = useState('');
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const chatThreadRef = useRef<HTMLDivElement>(null);
+  const followChat = useRef(true);
+  useEffect(() => {
+    const viewport = chatScrollRef.current;
+    const thread = chatThreadRef.current;
+    if (!lessonState.showChat || !viewport || !thread) return;
+
+    const followLatest = () => {
+      if (followChat.current) viewport.scrollTop = viewport.scrollHeight;
+    };
+    followLatest();
+    // Replies, Markdown and images can change the thread height after React renders.
+    const observer = new ResizeObserver(followLatest);
+    observer.observe(thread);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [lessonState.showChat]);
 
   const tabsRef = useRef<HTMLDivElement>(null);
   const chatPanelRef = useRef<HTMLDivElement>(null);
@@ -679,7 +679,7 @@ export default function ExcelLearningPlatform({
     if (!lessonState.showChat) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const fallbackFocus = chatToggleRef.current;
-    const frame = requestAnimationFrame(() => chatInputRef.current?.focus());
+    const frame = requestAnimationFrame(() => chatInputRef.current?.focus({ preventScroll: true }));
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setLessonState(previous => ({ ...previous, showChat: false }));
@@ -688,15 +688,15 @@ export default function ExcelLearningPlatform({
       if (event.key !== 'Tab' || !(compactChat || isExpanded)) return;
       const elements = Array.from(chatPanelRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), textarea, input:not([type="file"]), summary, a[href], [tabindex="0"]') || []).filter(element => element.offsetParent !== null);
       const first = elements[0], last = elements[elements.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus({ preventScroll: true }); }
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus({ preventScroll: true }); }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKeyDown);
-      if (previousFocus?.isConnected) previousFocus.focus();
-      else fallbackFocus?.focus();
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      else fallbackFocus?.focus({ preventScroll: true });
     };
   }, [lessonState.showChat, compactChat, isExpanded]);
   const router = useRouter();
@@ -1098,15 +1098,13 @@ export default function ExcelLearningPlatform({
   const final = isFinalLesson(lessonState.currentLesson);
   const legacy = legacyMaterials?.id === lessonState.currentLesson ? legacyMaterials : null;
   const contentLoading = !gameId && !legacy;
-  const lessonMarkdown = gameId
-    ? currentLesson?.markdownContent
-    : legacy?.lesson?.markdown_content || legacy?.lesson?.teaching_content;
+  const savedMarkdown = gameId ? currentLesson?.markdownContent : legacy?.lesson?.markdown_content;
+  const savedTeaching = gameId ? currentLesson?.teachingContent : legacy?.lesson?.teaching_content;
+  const lessonMarkdown = savedMarkdown?.trim() || savedTeaching?.trim();
   const interactiveUrl = gameId ? currentLesson?.geniallyLink : interactiveMaterialUrl(legacy?.lesson?.genially_link);
   const flow = gameId ? currentLesson?.learningFlow : readLearningFlow(legacy?.lesson?.learning_flow);
   const showTabs = lessonTabs({ intro, final, flow, interactive: Boolean(interactiveUrl) });
   const challengeTab = showTabs.find(tab => tab !== 'content');
-
-  const chatEndRef = useRef<HTMLDivElement>(null);
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -1141,7 +1139,7 @@ export default function ExcelLearningPlatform({
 
   const handleSendMessage = async () => {
     const hasContent = chatInput.trim() || imagePreview;
-    if (!hasContent) return;
+    if (!hasContent || contentLoading) return;
 
     const newMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -1151,7 +1149,17 @@ export default function ExcelLearningPlatform({
       imageUrl: imagePreview || undefined
     };
     
-    setChatMessages(prev => [...prev, newMessage]);
+    const replyId = crypto.randomUUID();
+    const finishReply = (content: string) => setChatMessages(previous =>
+      previous.map(message => message.id === replyId ? { ...message, content } : message)
+    );
+    followChat.current = true;
+    setChatMessages(prev => [...prev, newMessage, {
+      id: replyId,
+      content: '',
+      isUser: false,
+      timestamp: new Date(),
+    }]);
     setChatInput('');
     
     // 重置輸入框高度為固定值
@@ -1219,52 +1227,25 @@ export default function ExcelLearningPlatform({
         void chatLog.add({ content, is_user: true, timestamp: new Date().toISOString() }, saveAsSent);
       }
       
-      // 立即添加一個空的機器人消息來顯示打字動畫
-      const tempBotMessage: ChatMessage = {
-        id: crypto.randomUUID(),
-        content: '',
-        isUser: false,
-        timestamp: new Date()
-      };
-      setChatMessages(prev => [...prev, tempBotMessage]);
-      
-      // 確保滾動到底部
-      setTimeout(() => {
-        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
-      
-      // 構建上下文訊息
-      const contextMessages = chatMessages.slice(-4).map(msg => ({
-        content: msg.content,
+      const contextMessages = chatMessages.filter(msg => msg.content.trim()).slice(-4).map(msg => ({
+        content: msg.content.slice(0, 4_000),
         isUser: msg.isUser
       }));
-      
-      // 增強課程上下文，加入完整課程內容和練習題信息
-      let lessonContext = `當前課程：第 ${getLessonNumber(lessonState.currentLesson)} 關 - ${currentLesson?.title}
-課程內容：${currentLesson?.description}`;
-
-      // 添加完整課程內容（如果有）
-      if (currentLesson?.content) {
-        // 移除HTML標籤以獲取純文本內容
-        const contentText = currentLesson.content.replace(/<[^>]*>?/gm, ' ').trim();
-        lessonContext += `\n\n完整課程內容：${contentText}`;
-      }
-
-      // 添加練習題信息（如果有）
-      if (exercisesData.length > 0) {
-        const currentExercise = exercisesData[0];
-        lessonContext += `\n\n當前練習題：${currentExercise.question}`;
-        
-        // 學生答對後，提供他的正確答案和解釋（答案只在伺服器上，答對前助教也不知道）
-        if (lessonState.hasSubmitted && lessonState.isCorrect) {
-          if (lessonState.answer.trim()) lessonContext += `\n正確答案：${lessonState.answer.trim()}`;
-          if (currentExplanation) lessonContext += `\n解釋：${currentExplanation}`;
-        }
-      }
 
       const chatContext: ChatContext = {
         context: contextMessages,
-        lessonInfo: lessonContext,
+        lessonInfo: tutorLessonInfo({
+          title: currentLesson?.title,
+          description: currentLesson?.description,
+          objective: currentLesson?.mission?.objective,
+          materials: [
+            lessonMarkdown || currentLesson?.content?.replace(/<\/?[a-z][^>]*>/gi, ' '),
+            savedTeaching,
+          ],
+          hasInteractiveMaterial: Boolean(interactiveUrl),
+          question: exercisesData[0]?.question,
+          solved: hasCompletedLesson ? { answer: lessonState.answer.trim(), explanation: currentExplanation } : undefined,
+        }, newMessage.content),
         gameTitle: gameDefinition?.title,
         tutorPrompt: gameDefinition?.settings.tutorPrompt,
       };
@@ -1276,7 +1257,7 @@ export default function ExcelLearningPlatform({
       const chatResponse = await fetch('/games/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: chatInput, context: chatContext, image: currentImageUrl || undefined, deviceId: getDeviceId() }),
+        body: JSON.stringify({ message: newMessage.content, context: chatContext, image: currentImageUrl || undefined, deviceId: getDeviceId() }),
       });
       const chatData = await chatResponse.json().catch(() => null);
       const aiResponse: string = chatResponse.ok
@@ -1310,39 +1291,10 @@ export default function ExcelLearningPlatform({
         void chatLog.add({ content: aiResponse, is_user: false, timestamp: new Date().toISOString() }, saveAsSent);
       }
       
-      // 更新機器人的實際回應
-      setChatMessages(prev => [
-        ...prev.slice(0, -1),
-        {
-          id: (Date.now() + 1).toString(),
-          content: aiResponse,
-          isUser: false,
-          timestamp: new Date()
-        }
-      ]);
-      
-      // 確保在回應後再次滾動到底部
-      setTimeout(() => {
-        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
-      
+      finishReply(aiResponse);
     } catch (error) {
       console.error('Error getting AI response:', error);
-      
-      setChatMessages(prev => [
-        ...prev.slice(0, -1),
-        {
-          id: (Date.now() + 1).toString(),
-          content: '抱歉，我現在無法回應。請稍後再試。',
-          isUser: false,
-          timestamp: new Date()
-        }
-      ]);
-
-      // 錯誤時也要滾動到底部
-      setTimeout(() => {
-        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
+      finishReply('抱歉，我現在無法回應。請稍後再試。');
     }
   };
 
@@ -1351,7 +1303,7 @@ export default function ExcelLearningPlatform({
     setChatInput(prev => (prev ? prev + '\n' + text : text));
     requestAnimationFrame(() => {
       if (chatInputRef.current) {
-        chatInputRef.current.focus();
+        chatInputRef.current.focus({ preventScroll: true });
         chatInputRef.current.style.height = '4rem';
         chatInputRef.current.style.height = `${chatInputRef.current.scrollHeight}px`;
       }
@@ -1807,9 +1759,14 @@ export default function ExcelLearningPlatform({
               </div>
             </div>
 
-            <ScrollArea className="lesson-chat-scroll flex-1 min-h-0">
-              <div className="lesson-chat-thread mx-auto space-y-5">
-                <details className="lesson-chat-help"><summary>如何使用 AI 助教？</summary><p>可以詢問題目條件、解題方向，或上傳截圖。AI 回覆可能有誤，請對照老師教材；最後仍需自行作答。快捷按鈕只填入提問，不會自動發送。</p></details>
+            <div ref={chatScrollRef} tabIndex={0} role="region" aria-label="助教對話紀錄"
+              className="lesson-chat-scroll flex-1 min-h-0"
+              onScroll={event => {
+                const { scrollHeight, clientHeight, scrollTop } = event.currentTarget;
+                followChat.current = scrollHeight - clientHeight - scrollTop <= 48;
+              }}>
+              <div ref={chatThreadRef} className="lesson-chat-thread mx-auto space-y-5">
+                <details className="lesson-chat-help"><summary>如何使用 AI 助教？</summary><p>可以請助教解釋教材、釐清題意或提供解題方向。也可以上傳互動教材的截圖請教。AI 回覆可能有誤，請對照老師的教材。</p></details>
                 {chatMessages.map((message) => (
                   <ChatMessage
                     key={message.id}
@@ -1819,9 +1776,8 @@ export default function ExcelLearningPlatform({
                     template={visualTemplate}
                   />
                 ))}
-                <div ref={chatEndRef} />
               </div>
-            </ScrollArea>
+            </div>
 
             <div className="lesson-chat-composer">
               {/* 圖片預覽區域 */}
@@ -1919,7 +1875,7 @@ export default function ExcelLearningPlatform({
                     type="button"
                     onClick={handleSendMessage}
                     className="lesson-send-button"
-                    disabled={!chatInput.trim() && !imagePreview}
+                    disabled={contentLoading || (!chatInput.trim() && !imagePreview)}
                   >
                     <Send className="h-4 w-4" aria-hidden="true" />
                     <span>發送</span>

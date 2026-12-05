@@ -27,6 +27,7 @@ interface IslandSceneProps {
   movement: { to: number; focus: boolean }
   reachedTo: number
   onSelect: (index: number) => void
+  onActivate: (index: number) => void
   onMoveKey: (key: string) => void
   /** A newly opened stop: when the player reaches it, confetti bursts and the player cheers. */
   celebrate: number | null
@@ -111,7 +112,7 @@ function Confetti({ at, colors, startedAt }: { at: IslandSpot; colors: number[];
   return <instancedMesh ref={mesh} args={[geometry, material, pieces.length]} visible={false} frustumCulled={false} />
 }
 
-function World({ template, stops, selected, movement, reachedTo, onSelect, celebrate, onCelebrate, onReady, reduceMotion, compact }: IslandSceneProps) {
+function World({ template, stops, selected, movement, reachedTo, onSelect, onActivate, celebrate, onCelebrate, onReady, reduceMotion, compact }: IslandSceneProps) {
   const walkTo = movement.to
   const theme = ISLAND_THEMES[template]
   const layout = LAYOUT_FOR_TEMPLATE[template]
@@ -160,7 +161,7 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, celeb
   useEffect(() => {
     if (!keyed.current) return
     keyed.current = false
-    badges.current[selected]?.focus()
+    badges.current[selected]?.focus({ preventScroll: true })
   }, [selected])
   const onBadgeKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -301,7 +302,7 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, celeb
       return <Html key={i} position={i === walkTo ? raisedLabels[i] : position} center zIndexRange={[30, 0]}>
         <button type="button" ref={el => { badges.current[i] = el }} tabIndex={i === selected ? 0 : -1}
           className={`island-badge is-${stop.status}${stop.final ? ' is-final' : ''}${i === selected ? ' is-selected' : ''}${arrived && i === celebrate ? ' is-unlocked' : ''}`}
-          aria-label={stop.ariaLabel} aria-pressed={i === selected} onClick={() => onSelect(i)} onKeyDown={event => onBadgeKey(event, i)}>{stop.intro ? <Flag size={14} strokeWidth={2.5} aria-hidden="true" /> : stop.label}</button>
+          aria-label={stop.ariaLabel} aria-pressed={i === selected} onClick={() => onActivate(i)} onKeyDown={event => onBadgeKey(event, i)}>{stop.intro ? <Flag size={14} strokeWidth={2.5} aria-hidden="true" /> : stop.label}</button>
       </Html>
     })}
     {!compact && theme.glow && <EffectComposer>

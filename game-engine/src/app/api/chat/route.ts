@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { getChatResponse, type ChatContext } from '@/lib/gemini-server';
+import { getChatResponse } from '@/lib/gemini-server';
+import { MAX_TUTOR_LESSON_CHARS, type ChatContext } from '@/lib/tutor-context';
 // Relative, not the @/ alias - vi.mock() in this route's test reliably
 // intercepts a relative specifier under this project's tsconfig-paths-based
 // vitest config, matching the pattern already used by lib/game-manifest.ts.
@@ -107,7 +108,7 @@ function parsePayload(value: unknown): { message: string; image?: string; contex
   let context: ChatContext | undefined;
   if (value.context !== undefined) {
     if (!isRecord(value.context) || !Array.isArray(value.context.context) || value.context.context.length > 8 ||
-      typeof value.context.lessonInfo !== 'string' || value.context.lessonInfo.length > 30_000) return null;
+      typeof value.context.lessonInfo !== 'string' || value.context.lessonInfo.length > MAX_TUTOR_LESSON_CHARS) return null;
     const history = value.context.context.map(item => {
       if (!isRecord(item) || typeof item.content !== 'string' || item.content.length > 4_000 || typeof item.isUser !== 'boolean') return null;
       return { content: item.content, isUser: item.isUser };
