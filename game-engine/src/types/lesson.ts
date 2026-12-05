@@ -1,5 +1,5 @@
 import type { GameMission } from './game'
-import type { LessonLearningFlow } from '../lib/lesson-presentation'
+import type { LessonChallengeType, LessonLearningFlow } from '../lib/lesson-presentation'
 
 export interface Question {
   id: number;
@@ -29,6 +29,7 @@ export interface Lesson {
   practiceExercises?: unknown;
   metadata?: Record<string, unknown>;
   learningFlow?: LessonLearningFlow;
+  challengeType?: LessonChallengeType;
   mission?: GameMission;
 }
 

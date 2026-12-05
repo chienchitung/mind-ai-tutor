@@ -17,8 +17,8 @@ import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayer
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm'
 import { MentorAvatar } from '@/components/MentorAvatar'
-import { LessonAnswer, LessonMarkdown, ChallengeHeading } from '@/components/LessonChallenge'
-import { interactiveMaterialUrl, introMentorPrompts, lessonStage, lessonTabs, mentorGreeting, mentorPrompts, readLearningFlow } from '@/lib/lesson-presentation'
+import { LessonAnswer, LessonDiscussion, LessonMarkdown, ChallengeHeading } from '@/components/LessonChallenge'
+import { DISCUSSION_RESPONSE_MAX_LENGTH, interactiveMaterialUrl, introMentorPrompts, lessonStage, lessonTabs, mentorGreeting, mentorPrompts, readLearningFlow, readLessonChallengeType } from '@/lib/lesson-presentation'
 import { attachLessonChatMessages, getLearningRecordId, getOrCreateQuestionCount, incrementQuestionCount, saveChatMessage, saveGuestChatMessage, hasLinkedStudent } from '@/lib/supabase'
 import { LessonChatLog, type LoggedMessage } from '@/lib/chat-log'
 import { getPublicGameManifest } from '@/lib/game-manifest'
@@ -342,17 +342,28 @@ export default function ExcelLearningPlatform({
   const [gameLoadError, setGameLoadError] = useState<string | null>(null);
   const lessons = gameLessons;
   const storageKey = (key: string) => gameStorageKey(gameId, key);
+  const discussionResponseKey = (lessonId: string) => {
+    const student = localStorage.getItem(storageKey('student_id'));
+    return student ? storageKey(`lesson_${lessonId}_discussion:${student}`) : null;
+  };
   // The explanation the server gave when a lesson was solved, kept for reviewing the lesson later
-  const readExplanation = (lessonId: string) => {
+  const explanationKey = (lessonId: string, discussion: boolean) => {
+    if (!discussion) return storageKey(`lesson_${lessonId}_explanation`);
+    const key = discussionResponseKey(lessonId);
+    return key ? `${key}:reference` : null;
+  };
+  const readExplanation = (lessonId: string, discussion: boolean) => {
     try {
-      return localStorage.getItem(storageKey(`lesson_${lessonId}_explanation`));
+      const key = explanationKey(lessonId, discussion);
+      return key ? localStorage.getItem(key) : null;
     } catch {
       return null;
     }
   };
-  const rememberExplanation = (lessonId: string, explanation: string | null) => {
+  const rememberExplanation = (lessonId: string, explanation: string | null, discussion: boolean) => {
     try {
-      if (explanation) localStorage.setItem(storageKey(`lesson_${lessonId}_explanation`), explanation);
+      const key = explanationKey(lessonId, discussion);
+      if (key && explanation) localStorage.setItem(key, explanation);
     } catch {
       // Private mode or full storage: the explanation just isn't shown when reviewing
     }
@@ -429,6 +440,7 @@ export default function ExcelLearningPlatform({
   const [exercisesData, setExercisesData] = useState<Array<{question: string, answer?: string, explanation?: string}>>([]);
   const [currentExplanation, setCurrentExplanation] = useState<string | null>(null);
   const [checkingAnswer, setCheckingAnswer] = useState(false);
+  const answerInFlight = useRef(false);
   const [answerCheckFailed, setAnswerCheckFailed] = useState(false);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -492,15 +504,15 @@ export default function ExcelLearningPlatform({
       
       // New game routes receive exercises in the safe public manifest. The
       // direct lessons query remains only for the legacy Excel route.
-      const configuredExercises = lessons.find(
-        lesson => lesson.lesson_id === currentLessonId,
-      )?.practiceExercises;
-      let practiceExercises = configuredExercises;
+      const configuredLesson = lessons.find(lesson => lesson.lesson_id === currentLessonId);
+      let practiceExercises = configuredLesson?.practiceExercises;
+      let currentChallengeType = configuredLesson?.challengeType;
 
       if (!gameId) {
         const lesson = await getPublicLesson(currentLessonId);
         if (!lesson) return;
         practiceExercises = lesson.practice_exercises;
+        currentChallengeType = readLessonChallengeType(lesson.challenge_type);
       }
 
       if (practiceExercises) {
@@ -529,6 +541,8 @@ export default function ExcelLearningPlatform({
         }
       }
       
+      const responseKey = isLessonCompleted && currentChallengeType === 'discussion' ? discussionResponseKey(currentLessonId) : null;
+      const previousDiscussion = responseKey ? localStorage.getItem(responseKey) : null;
       // Set current lesson state based on progress
       setLessonState(prev => ({
         ...prev,
@@ -538,7 +552,7 @@ export default function ExcelLearningPlatform({
         hasSubmitted: isLessonCompleted,
         isCorrect: isLessonCompleted,
         // 僅在切換課程時重置答案，避免輸入時被清空
-        answer: prev.currentLesson !== currentLessonId ? "" : prev.answer,
+        answer: previousDiscussion ?? (prev.currentLesson !== currentLessonId ? "" : prev.answer),
         exp: progress.exp,
         level: progress.level,
         dailyProgress: progress.dailyProgress,
@@ -546,7 +560,7 @@ export default function ExcelLearningPlatform({
       }));
 
       // A lesson already completed shows the explanation the server gave when it was solved
-      setCurrentExplanation(isLessonCompleted ? readExplanation(currentLessonId) : null);
+      setCurrentExplanation(isLessonCompleted ? readExplanation(currentLessonId, currentChallengeType === 'discussion') : null);
 
       // 讀取完成時間和排行榜統計
       if (showRewardDialog) {
@@ -706,7 +720,10 @@ export default function ExcelLearningPlatform({
   const currentLessonIndex = lessons.findIndex(lesson => lesson.lesson_id === lessonState.currentLesson);
   const nextLesson = currentLessonIndex >= 0 ? lessons[currentLessonIndex + 1] : undefined;
   const promptOptions = isIntroLesson(lessonState.currentLesson) ? introMentorPrompts : mentorPrompts;
-  const stage = lessonStage(wasCompletedOnEntry, lessonState.hasSubmitted, lessonState.isCorrect);
+  const legacy = legacyMaterials?.id === lessonState.currentLesson ? legacyMaterials : null;
+  const challengeType = gameId ? currentLesson?.challengeType : readLessonChallengeType(legacy?.lesson?.challenge_type);
+  const discussion = challengeType === 'discussion';
+  const stage = lessonStage(wasCompletedOnEntry, lessonState.hasSubmitted, discussion || lessonState.isCorrect);
   const greeting = mentorGreeting(currentLesson?.title, currentLesson?.mission?.mentorMessage, mentor.name, mentor.greetingLead);
   useEffect(() => {
     setChatMessages(previous => previous.map(message => message.id === '1' ? { ...message, content: greeting } : message));
@@ -741,289 +758,139 @@ export default function ExcelLearningPlatform({
     return { correct, explanation: correct || (reveal && !isFinalLesson(lessonId)) ? exercise.explanation ?? null : null };
   };
 
-  const handleAnswerSubmit = async () => {
-    if (!exercisesData || exercisesData.length === 0 || checkingAnswer) return;
-
-    const lessonId = lessonState.currentLesson;
+  const completeLesson = async (lessonId: string, attempts: number, response?: string) => {
+    const now = new Date();
+    const storedStart = localStorage.getItem(storageKey(`lesson_${lessonId}_start_time`));
+    const startTime = storedStart ? new Date(storedStart) : now;
+    const startedAt = Number.isNaN(startTime.getTime()) ? now : startTime;
+    const completedAt = now.toISOString();
+    const timeSpent = Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / 1000));
+    const studentId = localStorage.getItem(storageKey('student_id')) || 'guest';
+    const studentName = localStorage.getItem(storageKey('student_name')) || 'Guest User';
+    const linked = hasLinkedStudent(gameId);
     const final = isFinalLesson(lessonId);
-    // The answer is compared on the server, where it stays (check_lesson_answer)
-    setCheckingAnswer(true);
-    const check = await checkAnswer(lessonId, lessonState.answer);
-    setCheckingAnswer(false);
-    if (!check) {
-      setAnswerCheckFailed(true);
-      return;
-    }
-    setAnswerCheckFailed(false);
-    const isCorrect = check.correct;
+    const prelude = isIntroLesson(lessonId);
 
-    // 增加答案提交次數，僅在當前會話中計算
-    const newAttemptCount = answerAttempts + 1;
-    setAnswerAttempts(newAttemptCount);
+    const record = await saveLearningRecord({
+      student_id: studentId,
+      student_name: studentName,
+      lesson_id: lessonId,
+      started_at: startedAt.toISOString(),
+      completed_at: completedAt,
+      time_spent_seconds: timeSpent,
+      answer_attempts: attempts,
+      game_id: gameId ?? null,
+      game_assignment_id: assignmentId ?? null,
+      ...(response !== undefined ? { discussion_response: response } : {}),
+    });
+    if (record[0]) await savePendingChatData(record[0].id);
 
-    // The full worked answer only shows once the student gets it right, or
-    // after REVEAL_EXPLANATION_AFTER_ATTEMPTS misses - showing it on the
-    // very first wrong attempt let a student just copy it. Earlier misses
-    // fall back to the plain retry feedback in LessonAnswer, which nudges
-    // toward "請 AI 提醒方向" instead of handing over the solution. A
-    // student can also reveal it early via revealExplanation() (the "顯示
-    // 解答" button, shown once they've missed at least once).
-    if (!final) {
-      if (isCorrect) {
-        rememberExplanation(lessonId, check.explanation);
-        setCurrentExplanation(check.explanation || '');
-      } else if (newAttemptCount >= REVEAL_EXPLANATION_AFTER_ATTEMPTS) {
-        void revealExplanation();
-      }
+    if (gameId && !linked) {
+      await saveGuestPlayStats({
+        game_id: gameId,
+        lesson_id: lessonId,
+        started_at: startedAt.toISOString(),
+        completed_at: completedAt,
+        time_spent_seconds: timeSpent,
+        answer_attempts: attempts,
+        is_final_lesson: final,
+      });
     }
 
-    // Update lesson state (the answer as checked: the input is locked while checking)
-    setLessonState(prev => prev.currentLesson === lessonId ? {
-      ...prev,
-      hasSubmitted: true,
-      isCorrect,
-    } : prev);
-    
-    // Record completion time and update progress (only if correct)
-    if (isCorrect) {
-      const now = new Date();
-      // 修改時區處理方式，確保儲存為 UTC 時間，讓 Supabase 能正確處理
-      const utc8Time = new Date(now.toISOString());
-      
-      // Get the start time from localStorage
-      const startTimeKey = storageKey(`lesson_${lessonState.currentLesson}_start_time`);
-      const startTimeStr = localStorage.getItem(startTimeKey);
-      
-      // Save completion data
-      const completionData = {
-        lessonId: lessonState.currentLesson,
-        completedAt: utc8Time.toISOString(),
-      };
-      
-      // Add completion data to localStorage
-      const completions = JSON.parse(localStorage.getItem(storageKey('completions')) || '[]');
-      completions.push(completionData);
-      localStorage.setItem(storageKey('completions'), JSON.stringify(completions));
-      
-      // Calculate time spent in seconds
-      let timeSpentSeconds = 0;
-      if (startTimeStr) {
-        // 將帶有時區標記的時間轉換為 Date 物件
-        const startTime = new Date(startTimeStr.replace('+08:00', 'Z'));
-        timeSpentSeconds = Math.floor((now.getTime() - startTime.getTime()) / 1000);
-        
-        // Format time for display (MM:SS)
-        const minutes = Math.floor(timeSpentSeconds / 60);
-        const seconds = timeSpentSeconds % 60;
-        const formattedTime = `${minutes}分${seconds}秒`;
-        
-        // Save completion time for display
-        localStorage.setItem(storageKey('completion_time'), formattedTime);
-        
-        // Save to Supabase
-        const studentId = localStorage.getItem(storageKey('student_id')) || 'guest';
-        const studentName = localStorage.getItem(storageKey('student_name')) || 'Guest User';
-        
-        // Get the lesson number for database compatibility
-        const lessonNumber = getLessonNumber(lessonState.currentLesson);
-        
-        if (!lessonNumber) {
-          console.error('Could not map lesson ID to a lesson number');
-          // Save learning record to Supabase
-          const learningRecordResult = await saveLearningRecord({
-            student_id: studentId,
-            student_name: studentName,
-            lesson_id: lessonState.currentLesson, // 使用原始的 lesson_id 代替數字
-            started_at: startTimeStr.replace('+08:00', 'Z'), // 轉換為 UTC 時間
-            completed_at: utc8Time.toISOString(),
-            time_spent_seconds: timeSpentSeconds,
-            answer_attempts: newAttemptCount,
-            game_id: gameId ?? null,
-          });
+    const completionsKey = storageKey('completions');
+    const completions = JSON.parse(localStorage.getItem(completionsKey) || '[]');
+    if (!completions.some((entry: { lessonId: string }) => entry.lessonId === lessonId)) {
+      localStorage.setItem(completionsKey, JSON.stringify([...completions, { lessonId, completedAt }]));
+    }
 
-          // 如果成功儲存學習記錄，則儲存暫存的聊天資料
-          if (learningRecordResult && learningRecordResult.length > 0) {
-            await savePendingChatData(learningRecordResult[0].id);
-          }
+    const firstLessonStart = localStorage.getItem(storageKey(`lesson_${lessons[0]?.lesson_id}_start_time`));
+    const gameStart = new Date(localStorage.getItem(storageKey('start_time')) || firstLessonStart || startedAt);
+    const totalSeconds = final && Number.isFinite(gameStart.getTime())
+      ? Math.max(0, Math.floor((now.getTime() - gameStart.getTime()) / 1000))
+      : timeSpent;
+    const elapsed = `${Math.floor(totalSeconds / 60)}分${totalSeconds % 60}秒`;
+    localStorage.setItem(storageKey('completion_time'), elapsed);
 
-          // Guest play (no login code) never reaches learning_records - this
-          // is the only place its completion is recorded, anonymously.
-          if (gameId) {
-            await saveGuestPlayStats({
-              game_id: gameId,
-              lesson_id: lessonState.currentLesson,
-              started_at: startTimeStr.replace('+08:00', 'Z'),
-              completed_at: utc8Time.toISOString(),
-              time_spent_seconds: timeSpentSeconds,
-              answer_attempts: newAttemptCount,
-              is_final_lesson: isFinalLesson(lessonState.currentLesson),
-            });
-          }
+    const progress = updateLessonProgress(
+      lessonId,
+      prelude ? 0 : gameDefinition?.settings.rewards?.starsPerLesson ?? 10,
+      prelude ? 0 : gameDefinition?.settings.rewards?.xpPerLesson ?? 20,
+      gameId,
+      lessons[0]?.lesson_id,
+    );
+    setLessonState(previous => previous.currentLesson === lessonId ? {
+      ...previous,
+      completedLessons: progress.completedLessons,
+      stars: progress.stars,
+      exp: progress.exp,
+      level: progress.level,
+    } : previous);
 
-          // For level 5 (final level), also save to leaderboard
-          if (isFinalLesson(lessonState.currentLesson)) {
-            try {
-              // 確保 start_time 已設置
-              if (!localStorage.getItem(storageKey('start_time'))) {
-                // Check if lesson 1 start time exists and use that
-                const lesson1StartTime = localStorage.getItem(storageKey(`lesson_${lessons[0]?.lesson_id}_start_time`));
-                if (lesson1StartTime) {
-                  localStorage.setItem(storageKey('start_time'), lesson1StartTime);
-                } else {
-                  // Fallback to current time if no lesson 1 start time
-                  const currentTime = new Date();
-                  const newGlobalStartTime = new Date(currentTime.getTime() - (currentTime.getTimezoneOffset() * 60000))
-                    .toISOString()
-                    .replace('Z', '+08:00');
-                  localStorage.setItem(storageKey('start_time'), newGlobalStartTime);
-                }
-              }
-
-              // 計算全部課程總時間
-              const globalStartTimeStr = localStorage.getItem(storageKey('start_time'));
-              let totalTimeSpentSeconds = timeSpentSeconds; // Default to current lesson time
-              
-              if (globalStartTimeStr) {
-                const globalStartDate = new Date(globalStartTimeStr);
-                totalTimeSpentSeconds = Math.floor((now.getTime() - globalStartDate.getTime()) / 1000);
-                
-                // Format total time for display
-                const totalMinutes = Math.floor(totalTimeSpentSeconds / 60);
-                const totalSeconds = totalTimeSpentSeconds % 60;
-                const totalFormattedTime = `${totalMinutes}分${totalSeconds}秒`;
-
-                // Save total completion time for display
-                localStorage.setItem(storageKey('completion_time'), totalFormattedTime);
-                
-                // 使用固定的 50 顆星星，這是完成所有課程後的預期星星數
-                const maxStars = gameDefinition?.settings.rewards?.claimCost ?? 50;
-
-                // Progress restored from another computer: this clock missed part of the game
-                if (wholeGameTimeKnown(gameId)) await saveLeaderboardEntry({
-                  student_id: studentId,
-                  student_name: studentName,
-                  completion_time_seconds: totalTimeSpentSeconds,
-                  completion_time_string: totalFormattedTime,
-                  completed_at: utc8Time.toISOString(),
-                  stars_earned: maxStars,
-                  game_id: gameId ?? null,
-                });
-                
-              } else {
-                console.error('Unable to calculate total time: missing global start time');
-              }
-            } catch (leaderboardError) {
-              console.error('Failed to save leaderboard entry:', leaderboardError instanceof Error ? leaderboardError.message : JSON.stringify(leaderboardError));
-            }
-          }
-          return;
-        }
-
-        // Save learning record to Supabase
-        const learningRecordResult = await saveLearningRecord({
+    if (final && (record.length > 0 || !linked) && wholeGameTimeKnown(gameId)) {
+      try {
+        await saveLeaderboardEntry({
           student_id: studentId,
           student_name: studentName,
-          lesson_id: lessonState.currentLesson, // 使用原始的 lesson_id 而不是數字
-          started_at: startTimeStr.replace('+08:00', 'Z'), // 轉換為 UTC 時間
-          completed_at: utc8Time.toISOString(),
-          time_spent_seconds: timeSpentSeconds,
-          answer_attempts: newAttemptCount,
+          completion_time_seconds: totalSeconds,
+          completion_time_string: elapsed,
+          completed_at: completedAt,
+          stars_earned: gameDefinition?.settings.rewards?.claimCost ?? 50,
           game_id: gameId ?? null,
         });
-
-        // 如果成功儲存學習記錄，則儲存暫存的聊天資料
-        if (learningRecordResult && learningRecordResult.length > 0) {
-          await savePendingChatData(learningRecordResult[0].id);
-        }
-
-        // Guest play (no login code) never reaches learning_records - this
-        // is the only place its completion is recorded, anonymously.
-        if (gameId) {
-          await saveGuestPlayStats({
-            game_id: gameId,
-            lesson_id: lessonState.currentLesson,
-            started_at: startTimeStr.replace('+08:00', 'Z'),
-            completed_at: utc8Time.toISOString(),
-            time_spent_seconds: timeSpentSeconds,
-            answer_attempts: newAttemptCount,
-            is_final_lesson: isFinalLesson(lessonState.currentLesson),
-          });
-        }
-
-        // For level 5 (final level), also save to leaderboard
-        if (isFinalLesson(lessonState.currentLesson)) {
-          try {
-            // 確保 start_time 已設置
-            if (!localStorage.getItem(storageKey('start_time'))) {
-              // Check if lesson 1 start time exists and use that
-              const lesson1StartTime = localStorage.getItem(storageKey(`lesson_${lessons[0]?.lesson_id}_start_time`));
-              if (lesson1StartTime) {
-                localStorage.setItem(storageKey('start_time'), lesson1StartTime);
-              } else {
-                // Fallback to current time if no lesson 1 start time
-                const currentTime = new Date();
-                const newGlobalStartTime = new Date(currentTime.toISOString())
-                  .toISOString();
-                localStorage.setItem(storageKey('start_time'), newGlobalStartTime);
-              }
-            }
-
-            // 計算全部課程總時間
-            const globalStartTimeStr = localStorage.getItem(storageKey('start_time'));
-            let totalTimeSpentSeconds = timeSpentSeconds; // Default to current lesson time
-            
-            if (globalStartTimeStr) {
-              const globalStartDate = new Date(globalStartTimeStr);
-              totalTimeSpentSeconds = Math.floor((now.getTime() - globalStartDate.getTime()) / 1000);
-              
-              // Format total time for display
-              const totalMinutes = Math.floor(totalTimeSpentSeconds / 60);
-              const totalSeconds = totalTimeSpentSeconds % 60;
-              const totalFormattedTime = `${totalMinutes}分${totalSeconds}秒`;
-
-              // Save total completion time for display
-              localStorage.setItem(storageKey('completion_time'), totalFormattedTime);
-              
-              // 使用固定的 50 顆星星，這是完成所有課程後的預期星星數
-              const maxStars = gameDefinition?.settings.rewards?.claimCost ?? 50;
-
-              // Progress restored from another computer: this clock missed part of the game
-              if (wholeGameTimeKnown(gameId)) await saveLeaderboardEntry({
-                student_id: studentId,
-                student_name: studentName,
-                completion_time_seconds: totalTimeSpentSeconds,
-                completion_time_string: totalFormattedTime,
-                completed_at: utc8Time.toISOString(),
-                stars_earned: maxStars,
-                game_id: gameId ?? null,
-              });
-              
-            } else {
-              console.error('Unable to calculate total time: missing global start time');
-            }
-          } catch (leaderboardError) {
-            console.error('Failed to save leaderboard entry:', leaderboardError instanceof Error ? leaderboardError.message : JSON.stringify(leaderboardError));
-          }
-        }
+      } catch (error) {
+        console.error('Failed to save leaderboard entry:', error);
       }
-      
-      // Update lesson progress to add stars. The header reads
-      // lessonState.stars/exp/level, not localStorage directly, so without
-      // merging the result back in it stayed stuck at its pre-answer value
-      // until the next full fetch (e.g. navigating back to the map).
-      const updatedProgress = updateLessonProgress(
-        lessonState.currentLesson,
-        gameDefinition?.settings.rewards?.starsPerLesson ?? 10,
-        gameDefinition?.settings.rewards?.xpPerLesson ?? 20,
-        gameId,
-        lessons[0]?.lesson_id,
-      );
-      setLessonState(prev => ({
-        ...prev,
-        stars: updatedProgress.stars,
-        exp: updatedProgress.exp,
-        level: updatedProgress.level,
-      }));
+    }
+
+    return record.length > 0 || !linked;
+  };
+
+  const handleAnswerSubmit = async () => {
+    const lessonId = lessonState.currentLesson;
+    const answer = lessonState.answer.trim();
+    if (answerInFlight.current || !exercisesData[0] || !answer ||
+      (discussion && Array.from(answer).length > DISCUSSION_RESPONSE_MAX_LENGTH) ||
+      getProgress(gameId, lessons[0]?.lesson_id).completedLessons.includes(lessonId)) return;
+    const final = isFinalLesson(lessonId);
+    const responseKey = discussion ? discussionResponseKey(lessonId) : null;
+    answerInFlight.current = true;
+    setCheckingAnswer(true);
+    setAnswerCheckFailed(false);
+
+    try {
+      const check = await checkAnswer(lessonId, answer);
+      if (!check || (discussion && !check.discussionSubmitted)) {
+        setAnswerCheckFailed(true);
+        return;
+      }
+
+      const attempts = answerAttempts + 1;
+      const completed = discussion || check.correct;
+      const savedHere = completed ? await completeLesson(lessonId, attempts, discussion ? answer : undefined) : false;
+      setAnswerAttempts(attempts);
+
+      if (discussion && savedHere && responseKey) {
+        try { localStorage.setItem(responseKey, answer); } catch { /* The linked student's record is already saved. */ }
+      }
+      if ((discussion || !final) && completed) {
+        rememberExplanation(lessonId, check.explanation, discussion);
+        setCurrentExplanation(check.explanation);
+      } else if (!final && attempts >= REVEAL_EXPLANATION_AFTER_ATTEMPTS) {
+        void revealExplanation();
+      }
+
+      setLessonState(previous => previous.currentLesson === lessonId ? {
+        ...previous,
+        hasSubmitted: true,
+        isCorrect: check.correct,
+        answer: discussion && !savedHere ? '' : previous.answer,
+      } : previous);
+    } catch (error) {
+      console.error('Could not complete the lesson:', error);
+      setAnswerCheckFailed(true);
+    } finally {
+      answerInFlight.current = false;
+      setCheckingAnswer(false);
     }
   };
 
@@ -1055,7 +922,7 @@ export default function ExcelLearningPlatform({
     handleNextLesson();
   };
 
-  const handleAnswerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAnswerChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setLessonState(prev => ({
       ...prev,
       answer: e.target.value,
@@ -1096,14 +963,13 @@ export default function ExcelLearningPlatform({
   const lessonNumber = getLessonNumber(lessonState.currentLesson);
   const intro = isIntroLesson(lessonState.currentLesson);
   const final = isFinalLesson(lessonState.currentLesson);
-  const legacy = legacyMaterials?.id === lessonState.currentLesson ? legacyMaterials : null;
   const contentLoading = !gameId && !legacy;
   const savedMarkdown = gameId ? currentLesson?.markdownContent : legacy?.lesson?.markdown_content;
   const savedTeaching = gameId ? currentLesson?.teachingContent : legacy?.lesson?.teaching_content;
   const lessonMarkdown = savedMarkdown?.trim() || savedTeaching?.trim();
   const interactiveUrl = gameId ? currentLesson?.geniallyLink : interactiveMaterialUrl(legacy?.lesson?.genially_link);
   const flow = gameId ? currentLesson?.learningFlow : readLearningFlow(legacy?.lesson?.learning_flow);
-  const showTabs = lessonTabs({ intro, final, flow, interactive: Boolean(interactiveUrl) });
+  const showTabs = lessonTabs({ intro, final, flow, interactive: Boolean(interactiveUrl), challengeType });
   const challengeTab = showTabs.find(tab => tab !== 'content');
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1179,7 +1045,7 @@ export default function ExcelLearningPlatform({
       const studentId = localStorage.getItem(storageKey('student_id')) || 'anonymous';
       
       // 檢查用戶是否已完成此課程（答案正確且已提交）
-      const hasCompletedLesson = lessonState.hasSubmitted && lessonState.isCorrect;
+      const hasCompletedLesson = lessonState.hasSubmitted && (discussion || lessonState.isCorrect);
       let learningRecordId: string | null = null;
       
       // 如果已完成課程，則嘗試獲取現有的learning_record_id
@@ -1244,7 +1110,8 @@ export default function ExcelLearningPlatform({
           ],
           hasInteractiveMaterial: Boolean(interactiveUrl),
           question: exercisesData[0]?.question,
-          solved: hasCompletedLesson ? { answer: lessonState.answer.trim(), explanation: currentExplanation } : undefined,
+          discussion,
+          solved: hasCompletedLesson && !discussion ? { answer: lessonState.answer.trim(), explanation: currentExplanation } : undefined,
         }, newMessage.content),
         gameTitle: gameDefinition?.title,
         tutorPrompt: gameDefinition?.settings.tutorPrompt,
@@ -1363,9 +1230,10 @@ export default function ExcelLearningPlatform({
     if (isFinalLesson(lessonState.currentLesson)) {
       // 第五關顯示獎勵兌換視窗
       setShowRewardDialog(true);
-    } else {
-      // 前四關直接進入下一關
+    } else if (nextLesson) {
       handleNextLesson();
+    } else {
+      router.push(homeHref);
     }
   };
 
@@ -1394,7 +1262,7 @@ export default function ExcelLearningPlatform({
 
   // The "直接看解答" button, and a few misses: ask the server for the explanation
   const revealExplanation = async () => {
-    if (exercisesData.length === 0) return;
+    if (discussion || exercisesData.length === 0) return;
     const lessonId = lessonState.currentLesson;
     const check = await checkAnswer(lessonId, lessonState.answer, true);
     if (!check) {
@@ -1404,15 +1272,25 @@ export default function ExcelLearningPlatform({
     if (check.explanation) setCurrentExplanation(check.explanation);
   };
 
-  const renderAnswer = (final = false) => exercisesData.length > 0 ? (
-    <LessonAnswer answer={lessonState.answer} submitted={lessonState.hasSubmitted} correct={lessonState.isCorrect}
+  const askForHelp = (text: string) => {
+    setLessonState(previous => ({ ...previous, showChat: true }));
+    handleInsertPreset(text);
+  };
+  const renderAnswer = (final = false) => {
+    if (exercisesData.length === 0) return null;
+    if (discussion) return <LessonDiscussion response={lessonState.answer} stage={stage} reference={currentExplanation}
+      continueLabel={final ? '查看旅程成果' : nextLesson ? '前往下一關' : '返回任務地圖'}
+      saving={checkingAnswer} saveFailed={answerCheckFailed}
+      onChange={handleAnswerChange} onSubmit={handleAnswerSubmit} onContinue={handleContinue}
+      onHint={() => askForHelp('請引導我用教材的資料說明自己的觀點。')} />;
+    return <LessonAnswer answer={lessonState.answer} submitted={lessonState.hasSubmitted} correct={lessonState.isCorrect}
       stage={stage} final={final} explanation={!final && currentExplanation ? formatExplanation(currentExplanation) : null}
       completionMessage={currentLesson?.mission?.completionMessage}
       onChange={handleAnswerChange} onSubmit={handleAnswerSubmit} onContinue={handleContinue}
       onRevealAnswer={final ? undefined : () => void revealExplanation()}
       checking={checkingAnswer} checkFailed={answerCheckFailed}
-      onHint={() => { setLessonState(previous => ({ ...previous, showChat: true })); handleInsertPreset(mentorPrompts[1].prompt); }} />
-  ) : null;
+      onHint={() => askForHelp(mentorPrompts[1].prompt)} />;
+  };
 
   // 在組件渲染前確保 Markdown 內容已準備好
   const [isClient, setIsClient] = useState(false);
@@ -1472,12 +1350,12 @@ export default function ExcelLearningPlatform({
 
           {currentLesson && <MissionBrief lesson={currentLesson} mentorName={mentor.name} storyLabel={experience.lesson.storyLabel} />}
           <Tabs key={`${lessonState.currentLesson}:${showTabs.join(',')}`} ref={tabsRef} defaultValue={showTabs[0]} className="lesson-tabs">
-            {!intro && (
+            {showTabs.length > 1 && (
             <TabsList className="lesson-tab-list" style={{ gridTemplateColumns: `repeat(${showTabs.length}, 1fr)` }}>
               {showTabs.map((tab, index) => (
                 <TabsTrigger key={tab} value={tab} className="lesson-tab">
                   <span className="lesson-tab-step" aria-hidden="true">{index + 1}</span>
-                  {tab === 'practice' ? <><Zap className="w-5 h-5" />{final ? experience.lesson.finalTitle : experience.lesson.practiceTab}</> : tab === 'game' ? <><FileSpreadsheet className="w-5 h-5" />{experience.lesson.interactiveTab}</> : experience.lesson.contentTab}
+                  {tab === 'practice' ? <><Zap className="w-5 h-5" />{discussion ? '個案討論' : final ? experience.lesson.finalTitle : experience.lesson.practiceTab}</> : tab === 'game' ? <><FileSpreadsheet className="w-5 h-5" />{experience.lesson.interactiveTab}</> : experience.lesson.contentTab}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -1648,13 +1526,13 @@ export default function ExcelLearningPlatform({
             {challengeTab && (
               <TabsContent value={challengeTab}>
                 <Card className="lesson-challenge-card">
-                  <ChallengeHeading final={final} stage={stage} stars={starsPerLesson} xp={xpPerLesson}
+                  <ChallengeHeading final={final} discussion={discussion} stage={stage} stars={intro ? 0 : starsPerLesson} xp={intro ? 0 : xpPerLesson}
                     kicker={final ? experience.lesson.finalKicker : experience.lesson.challengeKicker}
-                    title={final ? experience.lesson.finalTitle : experience.lesson.challengeTitle} />
+                    title={discussion ? '個案討論' : final ? experience.lesson.finalTitle : experience.lesson.challengeTitle} />
                   <div className="lesson-challenge-body">
                     {challengeTab === 'game' && interactiveUrl && (
                       <>
-                        <p className="lesson-interactive-note">查看互動教材後，在下方輸入最終答案。</p>
+                        <p className="lesson-interactive-note">{discussion ? '查看互動教材後，在下方寫下你的觀點。' : '查看互動教材後，在下方輸入最終答案。'}</p>
                         <InteractiveMaterial url={interactiveUrl} title={currentLesson?.title} />
                       </>
                     )}
@@ -1669,7 +1547,7 @@ export default function ExcelLearningPlatform({
             )}
           </Tabs>
 
-          <div className={`lesson-navigation ${isIntroLesson(lessonState.currentLesson) ? 'is-intro' : ''}`}>
+          <div className={`lesson-navigation ${intro && !discussion ? 'is-intro' : ''}`}>
             <div>
               {isIntroLesson(lessonState.currentLesson) ? null : (
                 getPrevLessonId(lessonState.currentLesson) ? (
@@ -1693,7 +1571,7 @@ export default function ExcelLearningPlatform({
                 )
               )}
             </div>
-            {isIntroLesson(lessonState.currentLesson) && (
+            {intro && !discussion && (
               <div className="lesson-complete-action">
                 <>
                   <div className="lesson-complete-copy">

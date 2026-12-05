@@ -19,6 +19,7 @@ export interface LearningRecord {
   answer_attempts: number
   game_id?: string | null
   game_assignment_id?: string | null
+  discussion_response?: string
 }
 
 export interface LeaderboardEntry {
@@ -208,7 +209,7 @@ export async function saveLearningRecord(record: Omit<LearningRecord, 'id'>) {
     const recordWithId = {
       ...record,
       student_ref_id: record.student_ref_id ?? getStoredStudentRefId(record.game_id),
-      game_assignment_id: record.game_assignment_id ?? getStoredGameAssignmentId(record.game_id),
+      game_assignment_id: record.game_assignment_id === undefined ? getStoredGameAssignmentId(record.game_id) : record.game_assignment_id,
       id: uuidv4()
     };
 
@@ -216,6 +217,10 @@ export async function saveLearningRecord(record: Omit<LearningRecord, 'id'>) {
       .from('learning_records')
       .insert([recordWithId]);
 
+    if (error?.code === '23505' && record.discussion_response && error.message.includes('learning_records_discussion_once')) {
+      // The first submission is the record of completion, even after a retry or another tab.
+      return [];
+    }
     if (error) {
       console.error('Error saving learning record:', error.message || JSON.stringify(error));
       throw error;
@@ -615,6 +620,7 @@ export interface PublicLesson {
   markdown_content: string | null
   teaching_content?: string | null
   learning_flow?: string | null
+  challenge_type?: string | null
 }
 
 /**
@@ -632,8 +638,12 @@ export async function getPublicLesson(lessonId: string): Promise<PublicLesson | 
       .maybeSingle()
     if (!row) return null
     const { metadata, ...lesson } = row
-    const flow = (metadata as Record<string, unknown> | null)?.learning_flow
-    return { ...lesson, learning_flow: typeof flow === 'string' ? flow : null }
+    const settings = metadata as Record<string, unknown> | null
+    return {
+      ...lesson,
+      learning_flow: typeof settings?.learning_flow === 'string' ? settings.learning_flow : null,
+      challenge_type: typeof settings?.challenge_type === 'string' ? settings.challenge_type : null,
+    }
   }
   if (error) {
     console.error('Error fetching lesson:', error.message || JSON.stringify(error))
@@ -644,6 +654,7 @@ export async function getPublicLesson(lessonId: string): Promise<PublicLesson | 
 
 export interface AnswerCheck {
   correct: boolean
+  discussionSubmitted?: boolean
   /** The worked answer: given when the answer is right, or when asked for (never on the final challenge) */
   explanation: string | null
 }
@@ -675,9 +686,10 @@ export async function checkLessonAnswer(
     console.error('Error checking answer:', error?.message || 'no result')
     return null
   }
-  const result = data as { correct?: unknown; explanation?: unknown }
+  const result = data as { correct?: unknown; discussion_submitted?: unknown; explanation?: unknown }
   return {
     correct: result.correct === true,
+    ...(typeof result.discussion_submitted === 'boolean' ? { discussionSubmitted: result.discussion_submitted } : {}),
     explanation: typeof result.explanation === 'string' ? result.explanation : null,
   }
 }

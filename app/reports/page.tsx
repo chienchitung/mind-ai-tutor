@@ -48,6 +48,7 @@ interface LearningRecord {
   // Which digital game this record came from (resolved from lesson_id server-side); null
   // means the lesson_id didn't match any known game.
   game_id?: string | null;
+  discussion_response?: string | null;
 }
 
 // Define aggregated stats type
@@ -586,7 +587,7 @@ export default function ReportsPage() {
   // identifiers. Built from the newest-first list because the analysis only
   // sends the first few records - unsorted, those were arbitrary, not recent.
   const analysisRecords = useMemo(
-    () => activityRecords.map(record => ({
+    () => activityRecords.map(({ discussion_response: _discussion, ...record }) => ({
       ...record,
       lesson_title: lessonTitleById.get(String(record.lesson_id)) ?? String(record.lesson_id),
     })),
@@ -725,7 +726,9 @@ export default function ReportsPage() {
       cell: ({ row }) =>
         getEndTime(row.original) ? (
           <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-            {t('completed')}
+            {row.original.discussion_response
+              ? (language === 'zh-TW' ? '已提交討論' : 'Discussion submitted')
+              : t('completed')}
           </Badge>
         ) : (
           <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
@@ -734,6 +737,22 @@ export default function ReportsPage() {
         ),
     },
   ];
+  if (activityRecords.some(record => record.discussion_response)) {
+    activityColumns.push({
+      id: 'discussionResponse',
+      header: language === 'zh-TW' ? '討論回覆' : 'Discussion response',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const response = row.original.discussion_response;
+        return response ? (
+          <details className="min-w-32 max-w-sm whitespace-normal">
+            <summary className="cursor-pointer text-primary">{language === 'zh-TW' ? '查看回覆' : 'Read response'}</summary>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{response}</p>
+          </details>
+        ) : '—';
+      },
+    });
+  }
 
   return (
     <div className="w-full space-y-7 pb-8">

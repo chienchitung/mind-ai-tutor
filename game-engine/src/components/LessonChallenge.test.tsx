@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { LessonAnswer, LessonMarkdown, ChallengeHeading } from './LessonChallenge'
+import { LessonAnswer, LessonDiscussion, LessonMarkdown, ChallengeHeading } from './LessonChallenge'
 import { MentorAvatar } from './MentorAvatar'
 import { MissionBrief } from './MissionBrief'
 import { readFileSync } from 'node:fs'
@@ -45,6 +45,18 @@ describe('lesson UI rendering', () => {
     expect(html).toContain('複習中')
     expect(html).toContain('查看旅程成果')
     expect(html).not.toContain('答案正確！')
+  })
+  it('requires a discussion response and reveals the teacher reference on completion', () => {
+    const props = { ...actions, reference: '可以比較兩個方案的限制。', continueLabel: '前往下一關', saving: false, saveFailed: false } as const
+    const initial = renderToStaticMarkup(<LessonDiscussion {...props} response="  " stage="working" />)
+    expect(initial).toContain('提交討論')
+    expect(initial).toContain('disabled=""')
+    expect(initial).not.toContain('可以比較兩個方案的限制。')
+    const complete = renderToStaticMarkup(<LessonDiscussion {...props} response="我選午休方案。" stage="complete" />)
+    expect(complete).toContain('已提交討論')
+    expect(complete).toContain('前往下一關')
+    expect(complete).toContain('可以比較兩個方案的限制。')
+    expect(complete).not.toContain('答案正確')
   })
   it('keeps Markdown table semantics in a keyboard-accessible scroll region', () => {
     const html = renderToStaticMarkup(<LessonMarkdown>{'| 商品 | 金額 |\n| --- | --- |\n| 咖啡 | 150 |'}</LessonMarkdown>)

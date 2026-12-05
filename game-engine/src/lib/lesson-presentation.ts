@@ -8,7 +8,14 @@ export function lessonStage(wasCompletedOnEntry: boolean, submitted: boolean, co
 
 export const lessonLearningFlows = ['challenge_first', 'content_first'] as const
 export type LessonLearningFlow = typeof lessonLearningFlows[number]
+export const lessonChallengeTypes = ['standard', 'discussion'] as const
+export type LessonChallengeType = typeof lessonChallengeTypes[number]
+export const DISCUSSION_RESPONSE_MAX_LENGTH = 2_000
 type LessonTab = 'content' | 'practice' | 'game'
+
+export function readLessonChallengeType(value: unknown): LessonChallengeType {
+  return value === 'discussion' ? 'discussion' : 'standard'
+}
 
 export function readLearningFlow(value: unknown): LessonLearningFlow | undefined {
   return value === 'challenge_first' || value === 'content_first' ? value : undefined
@@ -19,9 +26,10 @@ export function lessonTabs(args: {
   final: boolean
   flow?: LessonLearningFlow
   interactive: boolean
+  challengeType?: LessonChallengeType
 }): readonly [LessonTab, ...LessonTab[]] {
-  const { intro, final, flow, interactive } = args
-  if (intro) return ['content']
+  const { intro, final, flow, interactive, challengeType } = args
+  if (intro) return challengeType === 'discussion' ? ['content', 'practice'] : ['content']
   const challenge = final && interactive ? 'game' : 'practice'
   const contentFirst = flow ? flow === 'content_first' : final && !interactive
   return contentFirst ? ['content', challenge] : [challenge, 'content']

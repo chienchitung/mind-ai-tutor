@@ -1,7 +1,7 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ArrowRight, CheckCircle2, Lightbulb, RotateCcw } from 'lucide-react'
-import type { LessonStage } from '../lib/lesson-presentation'
+import { DISCUSSION_RESPONSE_MAX_LENGTH, type LessonStage } from '../lib/lesson-presentation'
 import type { ChangeEvent } from 'react'
 
 export function LessonMarkdown({ children }: { children: string }) {
@@ -53,7 +53,47 @@ export function LessonAnswer({ answer, submitted, correct, stage, final = false,
   </section>
 }
 
-export function ChallengeHeading({ final = false, stage, stars, xp, kicker, title }: { final?: boolean; stage: LessonStage; stars: number; xp: number; kicker?: string; title?: string }) {
-  const label = { working: '等待作答', retry: '再試一次', complete: '本次已完成', review: '已完成 · 複習中' }[stage]
-  return <header className="lesson-challenge-heading"><div><span className="quest-kicker">{kicker || (final ? 'FINAL MISSION' : 'YOUR CHALLENGE')}</span><h2>{title || (final ? '綜合任務' : '任務挑戰')}</h2></div><div className="lesson-challenge-meta"><span className={`lesson-state is-${stage}`}>{label}</span><span className="lesson-reward-note">首次完成 +{stars} 星星 · +{xp} XP</span></div></header>
+interface DiscussionProps {
+  response: string
+  stage: LessonStage
+  reference: string | null
+  continueLabel: string
+  saving: boolean
+  saveFailed: boolean
+  onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void
+  onSubmit: () => void
+  onContinue: () => void
+  onHint: () => void
+}
+
+export function LessonDiscussion({ response, stage, reference, continueLabel, saving, saveFailed, onChange, onSubmit, onContinue, onHint }: DiscussionProps) {
+  const completed = stage === 'complete' || stage === 'review'
+  return <section className="lesson-answer" aria-label="討論回覆">
+    <div className="lesson-answer-heading"><label htmlFor="lesson-discussion-response">你的觀點</label>
+      {!completed && <span>提交後完成這一關</span>}
+    </div>
+    <textarea id="lesson-discussion-response" className="lesson-answer-input lesson-discussion-input"
+      value={response} onChange={onChange} readOnly={saving || completed}
+      rows={4} maxLength={DISCUSSION_RESPONSE_MAX_LENGTH}
+      placeholder={completed ? '可回顧本關的討論題。' : '寫下你的觀點，並說明理由。'} />
+    {completed && <div className="lesson-feedback is-correct" role="status">
+      <CheckCircle2 size={20} aria-hidden="true" />
+      <strong>{stage === 'review' ? '這一關已完成。' : '已提交討論，完成這一關。'}</strong>
+    </div>}
+    {completed && reference && <section className="lesson-explanation" aria-label="討論參考">
+      <h3>討論參考</h3><LessonMarkdown>{reference}</LessonMarkdown>
+    </section>}
+    {saveFailed && <p className="lesson-feedback is-retry" role="alert">提交未完成，內容已保留。請再試一次。</p>}
+    <div className="lesson-answer-actions">
+      <button type="button" onClick={onHint} className="lesson-hint-button"><Lightbulb size={16} />請 AI 協助整理想法</button>
+      <button type="button" className="quest-button" disabled={saving || (!completed && !response.trim())} onClick={completed ? onContinue : onSubmit}>
+        {completed ? continueLabel : saving ? '提交中…' : '提交討論'}<ArrowRight size={16} aria-hidden="true" />
+      </button>
+    </div>
+  </section>
+}
+
+export function ChallengeHeading({ final = false, discussion = false, stage, stars, xp, kicker, title }: { final?: boolean; discussion?: boolean; stage: LessonStage; stars: number; xp: number; kicker?: string; title?: string }) {
+  const label = { working: discussion ? '等待提交' : '等待作答', retry: '再試一次', complete: discussion ? '已提交討論' : '本次已完成', review: '已完成 · 複習中' }[stage]
+  return <header className="lesson-challenge-heading"><div><span className="quest-kicker">{kicker || (final ? 'FINAL MISSION' : 'YOUR CHALLENGE')}</span><h2>{title || (final ? '綜合任務' : '任務挑戰')}</h2></div><div className="lesson-challenge-meta"><span className={`lesson-state is-${stage}`}>{label}</span>{(stars > 0 || xp > 0) && <span className="lesson-reward-note">首次完成 +{stars} 星星 · +{xp} XP</span>}</div></header>
 }

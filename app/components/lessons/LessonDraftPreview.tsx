@@ -3,7 +3,7 @@ import { useWatch, type Control } from "react-hook-form";
 import { useLanguage } from "@/app/contexts/LanguageContext";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, BookOpen, CheckCircle2, Gamepad2, Sparkles, Target } from "lucide-react";
-import { interactiveMaterialUrl, lessonTabs, type LessonLearningFlow } from "@/game-engine/src/lib/lesson-presentation";
+import { interactiveMaterialUrl, lessonTabs, type LessonChallengeType, type LessonLearningFlow } from "@/game-engine/src/lib/lesson-presentation";
 
 export interface LessonEditorValues {
   title: string;
@@ -16,6 +16,7 @@ export interface LessonEditorValues {
   showInteractiveMaterial: boolean;
   geniallyLink: string;
   learningFlow: LessonLearningFlow;
+  challengeType: LessonChallengeType;
   learningObjective: string;
   mentorMessage: string;
   practiceExercises: {
@@ -34,9 +35,9 @@ export function LessonDraftPreview({
   role: 'intro' | 'standard' | 'final';
 }) {
   const { language } = useLanguage();
-  const [title, summary, duration, level, topics, objective, showInteractive, geniallyLink, flow, exercises, mentorMessage] = useWatch({
+  const [title, summary, duration, level, topics, objective, showInteractive, geniallyLink, flow, exercises, mentorMessage, challengeType] = useWatch({
     control,
-    name: ["title", "cardDescription", "duration", "level", "topics", "learningObjective", "showInteractiveMaterial", "geniallyLink", "learningFlow", "practiceExercises", "mentorMessage"],
+    name: ["title", "cardDescription", "duration", "level", "topics", "learningObjective", "showInteractiveMaterial", "geniallyLink", "learningFlow", "practiceExercises", "mentorMessage", "challengeType"],
   });
   const zh = language === "zh-TW";
   const levels: Record<string, string> = {
@@ -48,9 +49,12 @@ export function LessonDraftPreview({
   const hasInteractive = showInteractive && Boolean(interactiveUrl);
   const intro = role === 'intro';
   const final = role === 'final';
-  const [firstTab] = lessonTabs({ intro, final, flow, interactive: hasInteractive });
+  const discussion = challengeType === 'discussion';
+  const [firstTab] = lessonTabs({ intro, final, flow, interactive: hasInteractive, challengeType });
   const material = { icon: Gamepad2, text: zh ? '查看互動教材' : 'Open the interactive material' };
-  const mission = { icon: Target, text: zh ? '先嘗試任務' : 'Try the mission first' };
+  const mission = { icon: Target, text: discussion
+    ? (zh ? '先閱讀討論題' : 'Read the discussion question first')
+    : (zh ? '先嘗試任務' : 'Try the mission first') };
   const readings = [
     { icon: BookOpen, text: zh ? '閱讀教材' : 'Read the materials' },
     ...(hasInteractive && !final ? [material] : []),
@@ -61,7 +65,9 @@ export function LessonDraftPreview({
       : [firstTab === 'game' ? material : mission, ...readings]),
     {
       icon: CheckCircle2,
-      text: intro
+      text: discussion
+        ? (zh ? '提交自己的觀點，完成關卡' : 'Submit your perspective to complete the mission')
+        : intro
         ? (zh ? '確認完成前導課程' : 'Confirm completion of the introduction')
         : (zh ? `完成理解檢查（${exercises?.length || 0} 題）` : `Complete the check (${exercises?.length || 0})`),
     },
@@ -100,6 +106,7 @@ export function LessonDraftPreview({
               </li>
             ))}
           </ol>
+          {discussion && exercises?.[0]?.question.trim() && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-muted-foreground">{exercises[0].question}</p>}
         </div>
       </div>
       <p className="mt-3 text-xs text-muted-foreground">

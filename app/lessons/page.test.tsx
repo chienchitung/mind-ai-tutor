@@ -237,6 +237,42 @@ describe("lesson editor experience", () => {
     });
   });
 
+  it("saves an open discussion with a prompt alone and previews its completion", async () => {
+    mocks.select.mockResolvedValue({
+      data: [{
+        ...lesson,
+        practice_exercises: [
+          { question: "問題一", answer: "", explanation: "" },
+          { question: "問題二", answer: "", explanation: "" },
+        ],
+      }],
+      error: null,
+    });
+    await edit();
+    const challengeType = screen.getByLabelText<HTMLSelectElement>("挑戰題型");
+    expect(challengeType.value).toBe("standard");
+    fireEvent.change(challengeType, { target: { value: "discussion" } });
+    expect(screen.queryByLabelText("答案")).toBeNull();
+    expect(screen.getByText("提交自己的觀點，完成關卡")).toBeTruthy();
+    const prompt = screen.getByLabelText("核心問題");
+    const save = screen.getAllByRole("button", { name: "儲存變更" })[0];
+    fireEvent.change(prompt, { target: { value: "   " } });
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    expect(mocks.update).not.toHaveBeenCalled();
+
+    fireEvent.change(prompt, { target: { value: "哪個方案較可行？請引用一項證據。" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledOnce());
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({
+      metadata: { challenge_type: "discussion" },
+      practice_exercises: [
+        { question: "哪個方案較可行？請引用一項證據。", answer: "", explanation: "" },
+        { question: "問題二", answer: "", explanation: "" },
+      ],
+    });
+  });
+
   it("saves learning design without overwriting game builder metadata", async () => {
     await edit();
     fireEvent.change(screen.getByLabelText("學生完成後能做到什麼"), {
