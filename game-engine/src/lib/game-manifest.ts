@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 import type { GameDefinition, GameLessonOverride, GameSettings } from '../types/game'
 import type { Lesson } from '../types/lesson'
 import { normalizeMission } from './mission'
-import { interactiveMaterialUrl, readLearningFlow } from './lesson-presentation'
+import { interactiveMaterialUrl, readLearningFlow, readLessonChallengeType } from './lesson-presentation'
 
 interface ManifestLessonRow {
   id: string
@@ -93,6 +93,7 @@ function mapLesson(
     practiceExercises: row.practice_exercises,
     metadata,
     learningFlow,
+    challengeType: readLessonChallengeType(metadata.challenge_type),
     mission: normalizeMission({ ...metadataMission, ...(override.mission || {}) }),
   }
 }

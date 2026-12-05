@@ -14,6 +14,7 @@ interface TutorLesson {
   materials: (string | null | undefined)[]
   hasInteractiveMaterial: boolean
   question?: string
+  discussion?: boolean
   solved?: { answer: string; explanation: string | null }
 }
 
@@ -55,7 +56,7 @@ export function tutorLessonInfo(lesson: TutorLesson, studentQuestion: string) {
     lesson.hasInteractiveMaterial && '本關有外部互動教材。下方僅提供本平台儲存的文字，未提供的外部頁面內容無法讀取。',
   ].filter(Boolean).join('\n')
   const challenge = [
-    lesson.question && `【挑戰題】\n${lesson.question.slice(0, 6_000)}`,
+    lesson.question && `【${lesson.discussion ? '開放討論題' : '挑戰題'}】\n${lesson.question.slice(0, 6_000)}`,
     lesson.solved?.answer && `學生已答對的答案：${lesson.solved.answer.slice(0, 1_800)}`,
     lesson.solved?.explanation && `解釋：${lesson.solved.explanation.slice(0, 2_000)}`,
   ].filter(Boolean).join('\n')

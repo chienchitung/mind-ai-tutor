@@ -27,7 +27,7 @@ import { EmptyState, PageLoader } from '@/components/ui/page-state';
 import { EditorWorkspace } from '@/components/layout/EditorWorkspace';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { DeleteConfirmation } from '@/components/ui/delete-confirmation';
-import { interactiveMaterialUrl, lessonLearningFlows, readLearningFlow } from '@/game-engine/src/lib/lesson-presentation';
+import { interactiveMaterialUrl, lessonChallengeTypes, lessonLearningFlows, readLearningFlow, readLessonChallengeType } from '@/game-engine/src/lib/lesson-presentation';
 
 // A .min(1, message) alone only covers the "too short" Zod issue, which
 // requires the value to already BE a string. A genuinely missing/wrong-typed
@@ -102,6 +102,7 @@ const defaultLessonValues: LessonEditorValues = {
   showInteractiveMaterial: false,
   geniallyLink: "",
   learningFlow: 'content_first',
+  challengeType: 'standard',
   learningObjective: "",
   mentorMessage: "",
   teachingContent: "",
@@ -177,6 +178,7 @@ export default function LessonsPage() {
     showInteractiveMaterial: z.boolean(),
     geniallyLink: z.string(),
     learningFlow: z.enum(lessonLearningFlows),
+    challengeType: z.enum(lessonChallengeTypes),
     learningObjective: requiredString(language === 'zh-TW' ? '請填寫學生完成後能做到的事' : 'Describe what students can do after this lesson').max(200),
     mentorMessage: z.string().max(300),
     // No .min(1) here on purpose: only the "生成練習題" button actually
@@ -190,14 +192,28 @@ export default function LessonsPage() {
     // exercise" text reused as a suffix, which read as a non-sequitur -
     // e.g. "Question at least one practice exercise is required").
     practiceExercises: z.array(z.object({
-      question: requiredString(t('question') + t('field_required')),
-      answer: requiredString(t('answer') + t('field_required')),
-      explanation: requiredString(t('explanation') + t('field_required')),
+      question: z.string(),
+      answer: z.string(),
+      explanation: z.string(),
     })).min(1, t('exercise_required'))
   }).check(z.refine(
     values => !values.showInteractiveMaterial || interactiveMaterialUrl(values.geniallyLink) !== null,
     { path: ['geniallyLink'], message: language === 'zh-TW' ? '請輸入有效的 HTTPS 教材連結。' : 'Enter a valid HTTPS material URL.' },
-  ));
+  )).superRefine((values, context) => {
+    const discussion = values.challengeType === 'discussion';
+    const exercises = discussion ? values.practiceExercises.slice(0, 1) : values.practiceExercises;
+    const requiredFields = discussion ? ['question'] as const : ['question', 'answer', 'explanation'] as const;
+    exercises.forEach((exercise, index) => {
+      for (const field of requiredFields) {
+        if (exercise[field].trim()) continue;
+        context.addIssue({
+          code: 'custom',
+          path: ['practiceExercises', index, field],
+          message: t(field) + t('field_required'),
+        });
+      }
+    });
+  });
 
   // 使用useMemo緩存轉換函數的結果
   const translatedLevels = useMemo(() => ({
@@ -215,6 +231,7 @@ export default function LessonsPage() {
   const role = editingLesson?.metadata?.game_role;
   const lessonRole = role === 'intro' || role === 'final' ? role : 'standard';
   const interactivePreview = interactiveMaterialUrl(form.watch('geniallyLink'));
+  const discussion = form.watch('challengeType') === 'discussion';
 
   const confirmLeave = useUnsavedChanges(showEditForm && form.formState.isDirty, showEditForm && (form.formState.isSubmitting || isGenerating));
   const closeEditor = () => {
@@ -287,6 +304,9 @@ export default function LessonsPage() {
 
   useEffect(() => {
     if (editingLesson) {
+      const exercises = editingLesson.practice_exercises?.length
+        ? editingLesson.practice_exercises.map(item => ({ question: item.question ?? '', answer: item.answer ?? '', explanation: item.explanation ?? '' }))
+        : [{ question: '', answer: '', explanation: '' }];
       form.reset({
         title: editingLesson.title,
         cardDescription: editingLesson.description || '',
@@ -298,17 +318,13 @@ export default function LessonsPage() {
         geniallyLink: editingLesson.genially_link.trim() || (typeof editingLesson.metadata?.genially_link === 'string' ? editingLesson.metadata.genially_link : ''),
         learningFlow: readLearningFlow(editingLesson.metadata?.learning_flow)
           ?? (editingLesson.metadata?.game_role === 'final' && !interactiveMaterialUrl(editingLesson.genially_link) ? 'content_first' : 'challenge_first'),
+        challengeType: readLessonChallengeType(editingLesson.metadata?.challenge_type),
         learningObjective: typeof editingLesson.metadata?.learning_objective === 'string' ? editingLesson.metadata.learning_objective : editingLesson.description || '',
         mentorMessage: typeof editingLesson.metadata?.mentor_message === 'string' ? editingLesson.metadata.mentor_message : '',
         teachingContent: editingLesson.teaching_content,
-        practiceExercises: editingLesson.practice_exercises?.length ? editingLesson.practice_exercises.map(item => ({ ...item })) : [{ question: "", answer: "", explanation: "" }]
+        practiceExercises: exercises,
       });
-      // Ensure we have at least one practice exercise when editing
-      if (editingLesson.practice_exercises && editingLesson.practice_exercises.length > 0) {
-        setPracticeExercises(editingLesson.practice_exercises.map(item => ({ ...item })));
-      } else {
-        setPracticeExercises([{ question: "", answer: "", explanation: "" }]);
-      }
+      setPracticeExercises(exercises);
     }
   }, [editingLesson, form]);
 
@@ -376,8 +392,9 @@ export default function LessonsPage() {
       const jsonExtras = {
         genially_link: savedLink,
         learning_flow: values.learningFlow,
+        challenge_type: values.challengeType,
         teaching_content: values.teachingContent,
-        practice_exercises: practiceExercises,
+        practice_exercises: values.practiceExercises,
         markdown_content: values.markdownContent || '',
         card_description: values.cardDescription.trim(),
         learning_objective: values.learningObjective.trim(),
@@ -395,7 +412,7 @@ export default function LessonsPage() {
         ...basicLessonData,
         genially_link: activeLink,
         teaching_content: values.teachingContent,
-        practice_exercises: practiceExercises,
+        practice_exercises: values.practiceExercises,
         markdown_content: values.markdownContent || '',
         metadata: mergedMetadata,
       };
@@ -1006,9 +1023,25 @@ export default function LessonsPage() {
 
                   <section id="lesson-practice" className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">
                     <div>
-                      <h3 className="font-semibold">{language === 'zh-TW' ? '練習題' : 'Practice exercise'}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{language === 'zh-TW' ? '建立可檢核學習成果的題目、答案與解析。' : 'Add a question, answer and explanation to check learning.'}</p>
+                      <h3 className="font-semibold">{language === 'zh-TW' ? '挑戰題' : 'Challenge'}</h3>
                     </div>
+                    <FormField control={form.control} name="challengeType" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{language === 'zh-TW' ? '挑戰題型' : 'Challenge type'}</FormLabel>
+                        <FormControl>
+                          <select {...field} disabled={isGenerating} onChange={event => {
+                            field.onChange(event.target.value);
+                            form.clearErrors('practiceExercises');
+                          }} className="flex h-10 w-full max-w-xs rounded-md border border-input bg-background px-3 text-sm">
+                            <option value="standard">{language === 'zh-TW' ? '標準作答' : 'Standard answer'}</option>
+                            <option value="discussion">{language === 'zh-TW' ? '開放討論' : 'Open discussion'}</option>
+                          </select>
+                        </FormControl>
+                      </FormItem>
+                    )} />
+                    {discussion ? (
+                      <p className="text-sm text-muted-foreground">{language === 'zh-TW' ? '學生提交觀點後完成關卡。有填討論參考時，會在提交後顯示。' : 'Students complete the mission after submitting their perspective. Any discussion notes appear after submission.'}</p>
+                    ) : <>
                   <FormField
                     control={form.control}
                     name="teachingContent"
@@ -1080,21 +1113,24 @@ export default function LessonsPage() {
                       )}
                     </Button>
                   </div>
+                    </>}
 
                   <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    {!discussion && <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="font-medium">{t('practice_exercises')} · {practiceExercises.length}</h4>
                       <Button type="button" variant="outline" onClick={addPracticeExercise}><PlusCircle className="mr-2 h-4 w-4" />{language === 'zh-TW' ? '新增題目' : 'Add exercise'}</Button>
-                    </div>
-                    {practiceExercises.map((exercise, index) => (
+                    </div>}
+                    {(discussion ? practiceExercises.slice(0, 1) : practiceExercises).map((exercise, index) => (
                       <div key={index} className="space-y-4 rounded-xl border bg-muted/20 p-4">
-                        <div className="flex items-center justify-between">
+                        {!discussion && <div className="flex items-center justify-between">
                           <h5 className="text-sm font-semibold">{language === 'zh-TW' ? `練習 ${index + 1}` : `Exercise ${index + 1}`}</h5>
                           <Button type="button" variant="ghost" size="sm" disabled={practiceExercises.length === 1 || isGenerating} onClick={() => removePracticeExercise(index)} aria-label={language === 'zh-TW' ? `刪除練習 ${index + 1}` : `Remove exercise ${index + 1}`}><Trash2 className="h-4 w-4" /></Button>
-                        </div>
-                        {(['question', 'answer', 'explanation'] as const).map(key => (
+                        </div>}
+                        {(discussion ? ['question', 'explanation'] as const : ['question', 'answer', 'explanation'] as const).map(key => (
                           <div key={key} className="space-y-2">
-                            <label htmlFor={`exercise-${index}-${key}`} className="text-sm font-medium">{t(key)}</label>
+                            <label htmlFor={`exercise-${index}-${key}`} className="text-sm font-medium">{discussion
+                              ? key === 'question' ? (language === 'zh-TW' ? '核心問題' : 'Discussion question') : (language === 'zh-TW' ? '討論參考（選填）' : 'Discussion notes (optional)')
+                              : t(key)}</label>
                             <Textarea id={`exercise-${index}-${key}`} value={exercise[key]} onChange={event => updatePracticeExercise(index, key, event.target.value)} aria-invalid={!!form.formState.errors.practiceExercises?.[index]?.[key]} aria-describedby={form.formState.errors.practiceExercises?.[index]?.[key] ? `exercise-${index}-${key}-error` : undefined} />
                             {form.formState.errors.practiceExercises?.[index]?.[key] && <p id={`exercise-${index}-${key}-error`} className="text-sm text-destructive">{form.formState.errors.practiceExercises[index]?.[key]?.message}</p>}
                           </div>

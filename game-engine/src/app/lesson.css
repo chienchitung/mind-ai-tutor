@@ -52,6 +52,7 @@
 .lesson-answer-heading span { color:#627388; font-size:12px; }
 .lesson-answer-input { width:100%; min-height:52px; border:1px solid #aebfd0; border-radius:10px; padding:12px 14px; font-size:16px; background:#fcfdff; color:#18314f; }
 .lesson-answer-input:disabled { color:#355a4c; background:#edf7f2; opacity:1; border-color:#bfdccc; }
+.lesson-discussion-input { min-height:112px; resize:vertical; line-height:1.65; }
 .lesson-feedback { margin-top:14px; display:flex; gap:10px; align-items:flex-start; padding:14px; border-radius:10px; font-size:14px; line-height:1.65; }
 .lesson-feedback svg { flex-shrink:0; margin-top:2px; }
 .lesson-feedback p { margin:5px 0 0; font-size:13px; }

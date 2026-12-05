@@ -370,6 +370,7 @@ export interface Database {
           completed_at: string;
           time_spent_seconds: number;
           answer_attempts: number;
+          discussion_response: string | null;
         };
         Insert: {
           id?: string;
@@ -383,6 +384,7 @@ export interface Database {
           completed_at: string;
           time_spent_seconds: number;
           answer_attempts?: number;
+          discussion_response?: string | null;
         };
         Update: {
           id?: string;
@@ -396,6 +398,7 @@ export interface Database {
           completed_at?: string;
           time_spent_seconds?: number;
           answer_attempts?: number;
+          discussion_response?: string | null;
         };
       };
       lesson_order_mappings: {
@@ -642,6 +645,7 @@ export interface Database {
           completed_at_taipei: string | null;
           time_spent_seconds: number | null;
           answer_attempts: number | null;
+          discussion_response: string | null;
         };
       };
     };
