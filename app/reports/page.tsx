@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -84,10 +85,6 @@ export default function ReportsPage() {
   const [selectedGame, setSelectedGame] = useState<string>(ALL_GAMES);
   const [dateRange, setDateRange] = useState<DateRange>('all');
   const [selectedClassroom, setSelectedClassroom] = useState<string>(ALL_CLASSROOMS);
-  const [students, setStudents] = useState<ReportStudent[]>([]);
-  const [classrooms, setClassrooms] = useState<{ id: string; name: string; studyArm?: string | null; status?: 'active' | 'archived' }[]>([]);
-  const [classMemberships, setClassMemberships] = useState<{ classroomId: string; studentId: string }[]>([]);
-  const [games, setGames] = useState<{ id: string; title: string; lesson_ids?: string[] | null; settings?: { lessonOverrides?: Record<string, { role?: string }> } | null }[]>([]);
   const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [recordsError, setRecordsError] = useState(false);
@@ -95,93 +92,114 @@ export default function ReportsPage() {
   // Set when printing starts rather than at render, so server and client
   // render the same markup (a render-time timestamp breaks hydration).
   const [printedAt, setPrintedAt] = useState('');
-  // Add state for lessons
-  const [lessons, setLessons] = useState<Lesson[]>([]);
-  // Each game's lessons as students get them (from the game's manifest), by game id
-  const [manifestLessons, setManifestLessons] = useState<Map<string, { id: string; title: string }[]>>(new Map());
   const [questionCounts, setQuestionCounts] = useState<QuestionCount[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatError, setChatError] = useState(false);
   const { language } = useLanguage();
   const { t } = useTranslation(language);
 
-  // Fetch the current teacher's digital games, used to label/group records by
-  // which game they came from (learning_records.game_id is resolved server-side
-  // from lesson_id, see the game_id backfill migration).
-  useEffect(() => {
-    const fetchGames = async () => {
-      try {
-        const { supabase } = await import('../../lib/supabase');
-        const supabaseClient = supabase();
-
-        const { data, error } = await supabaseClient
-          .from('digital_games')
-          .select('id, title, lesson_ids, settings');
-
-        if (error) {
-          console.error('Error fetching digital games:', error);
-          return;
-        }
-
-        setGames((data || []) as typeof games);
-      } catch (error) {
-        console.error('Error in fetchGames:', error);
-      }
-    };
-
-    fetchGames();
-  }, []);
-
-  // The lessons each game really plays, through the same function the game uses. The teacher's
-  // own lesson list can't tell: a lesson may have been deleted (the game skips it), or belong to
-  // a teammate whose lessons this viewer can't read (the game still plays it).
-  useEffect(() => {
-    if (!games.length) return;
-    let cancelled = false;
-    void (async () => {
+  // Fetch all teacher report metadata in parallel and cache across page navigations.
+  const { data: bootstrap } = useQuery({
+    queryKey: ['reports-bootstrap'],
+    queryFn: async () => {
       const { supabase } = await import('../../lib/supabase');
       const client = supabase() as any;
-      const entries = await Promise.all(games.map(async game => {
-        const { data, error } = await client.rpc('get_public_game_manifest', { p_game_id: game.id });
-        // Inactive games have no manifest, and a failed lookup proves nothing: keep the game's list
-        if (error || !data || !Array.isArray(data.lessons)) return null;
-        const lessons = (data.lessons as { id: string; title?: string }[]).map(lesson => ({ id: String(lesson.id), title: lesson.title ?? '' }));
-        return [game.id, lessons] as const;
-      }));
-      if (!cancelled) setManifestLessons(new Map(entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null)));
-    })().catch(error => console.error('Error loading game manifests:', error));
-    return () => { cancelled = true; };
-  }, [games]);
 
-  useEffect(() => {
-    const fetchClassrooms = async () => {
-      try {
-        const { supabase } = await import('../../lib/supabase');
-        const client = supabase() as any;
-        const [classesResult, membersResult] = await Promise.all([
-          client.from('classrooms').select('id, name, study_arm, status').order('name'),
-          // Keep former members in historical class reports. Excluding students
-          // after they leave would bias experiment results through attrition.
-          client.from('classroom_students').select('classroom_id, student_id, left_at'),
-        ]);
-        if (classesResult.error) throw classesResult.error;
-        if (membersResult.error) throw membersResult.error;
-        setClassrooms((classesResult.data || []).map((item: any) => ({
+      const [
+        gamesRes,
+        classesRes,
+        membersRes,
+        rosterRes,
+        unlinkedRes,
+        lessonsRes,
+      ] = await Promise.all([
+        client.from('digital_games').select('id, title, lesson_ids, settings'),
+        client.from('classrooms').select('id, name, study_arm, status').order('name'),
+        // Keep former members in historical class reports. Excluding students
+        // after they leave would bias experiment results through attrition.
+        client.from('classroom_students').select('classroom_id, student_id, left_at'),
+        client.from('students').select('id, name').order('name'),
+        client
+          .from('learning_records_view')
+          .select('student_id, student_name')
+          .is('student_ref_id', null),
+        client.from('lessons').select('id, title, metadata'),
+      ]);
+
+      if (gamesRes.error) console.error('Error fetching digital games:', gamesRes.error);
+      if (classesRes.error) console.error('Error fetching classrooms:', classesRes.error);
+      if (membersRes.error) console.error('Error fetching classroom students:', membersRes.error);
+      if (rosterRes.error) console.error('Error fetching students:', rosterRes.error);
+      if (unlinkedRes.error) console.error('Error fetching guest learners:', unlinkedRes.error);
+      if (lessonsRes.error) console.error('Error fetching lessons:', lessonsRes.error);
+
+      const reportStudents = rosterRes.error
+        ? []
+        : mergeReportStudents(
+            rosterRes.data || [],
+            unlinkedRes.error ? [] : unlinkedRes.data || [],
+          );
+
+      return {
+        games: (gamesRes.error ? [] : gamesRes.data || []) as {
+          id: string;
+          title: string;
+          lesson_ids?: string[] | null;
+          settings?: { lessonOverrides?: Record<string, { role?: string }> } | null;
+        }[],
+        classrooms: (classesRes.error ? [] : classesRes.data || []).map((item: any) => ({
           id: item.id,
           name: item.name,
           studyArm: item.study_arm,
           status: item.status,
-        })));
-        setClassMemberships((membersResult.data || []).map((item: any) => ({
+        })) as { id: string; name: string; studyArm?: string | null; status?: 'active' | 'archived' }[],
+        classMemberships: (membersRes.error ? [] : membersRes.data || []).map((item: any) => ({
           classroomId: item.classroom_id,
           studentId: item.student_id,
-        })));
-      } catch (error) {
-        console.error('Error fetching classrooms:', error);
-      }
-    };
-    void fetchClassrooms();
-  }, []);
+        })) as { classroomId: string; studentId: string }[],
+        students: reportStudents as ReportStudent[],
+        lessons: (lessonsRes.error ? [] : lessonsRes.data || []) as Lesson[],
+      };
+    },
+  });
+
+  const games = useMemo(() => bootstrap?.games ?? [], [bootstrap]);
+  const classrooms = useMemo(() => bootstrap?.classrooms ?? [], [bootstrap]);
+  const classMemberships = useMemo(() => bootstrap?.classMemberships ?? [], [bootstrap]);
+  const students = useMemo(() => bootstrap?.students ?? [], [bootstrap]);
+  const lessons = useMemo(() => bootstrap?.lessons ?? [], [bootstrap]);
+
+  // The lessons each game really plays, through the same function the game uses. The teacher's
+  // own lesson list can't tell: a lesson may have been deleted (the game skips it), or belong to
+  // a teammate whose lessons this viewer can't read (the game still plays it).
+  const gameIdsKey = useMemo(() => games.map((g) => g.id).sort().join(','), [games]);
+  const { data: manifestLessonsData } = useQuery({
+    queryKey: ['reports-manifests', gameIdsKey],
+    enabled: games.length > 0,
+    queryFn: async () => {
+      const { supabase } = await import('../../lib/supabase');
+      const client = supabase() as any;
+      const entries = await Promise.all(
+        games.map(async (game) => {
+          const { data, error } = await client.rpc('get_public_game_manifest', { p_game_id: game.id });
+          // Inactive games have no manifest, and a failed lookup proves nothing: keep the game's list
+          if (error || !data || !Array.isArray(data.lessons)) return null;
+          const resolved = (data.lessons as { id: string; title?: string }[]).map((lesson) => ({
+            id: String(lesson.id),
+            title: lesson.title ?? '',
+          }));
+          return [game.id, resolved] as const;
+        })
+      );
+      return new Map(
+        entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      );
+    },
+  });
+  const manifestLessons = useMemo(
+    () => manifestLessonsData ?? new Map<string, { id: string; title: string }[]>(),
+    [manifestLessonsData]
+  );
 
   const scopedStudents = useMemo(() => {
     if (selectedClassroom === ALL_CLASSROOMS) return students;
@@ -200,78 +218,6 @@ export default function ReportsPage() {
       setSelectedStudent(scopedStudents[0]?.id ?? null);
     }
   }, [scopedStudents, selectedStudent]);
-
-  // Fetch students list
-  useEffect(() => {
-    const fetchStudents = async () => {
-      try {
-        // 動態導入 supabase 函數
-        const { supabase } = await import('../../lib/supabase');
-        const supabaseClient = supabase();
-
-        // Use the protected teacher roster for real display names. The public
-        // game verifier only returns a masked name to account-free learners.
-        // Older records written before roster login codes have no
-        // student_ref_id and no roster row - list those learners as guests.
-        const [rosterResult, unlinkedResult] = await Promise.all([
-          supabaseClient.from('students').select('id, name').order('name'),
-          (supabaseClient as any)
-            .from('learning_records_view')
-            .select('student_id, student_name')
-            .is('student_ref_id', null),
-        ]);
-
-        if (rosterResult.error) {
-          console.error('Error fetching students:', rosterResult.error);
-          return;
-        }
-        if (unlinkedResult.error) {
-          console.error('Error fetching guest learners:', unlinkedResult.error);
-        }
-
-        const reportStudents = mergeReportStudents(
-          rosterResult.data || [],
-          unlinkedResult.error ? [] : unlinkedResult.data || [],
-        );
-        setStudents(reportStudents);
-
-        // Auto-select first student if available
-        if (reportStudents.length > 0 && !selectedStudent) {
-          setSelectedStudent(reportStudents[0].id);
-        }
-      } catch (error) {
-        console.error('Error in fetchStudents:', error);
-      }
-    };
-
-    fetchStudents();
-  }, []);
-
-  // Add a new effect to fetch lessons data
-  useEffect(() => {
-    const fetchLessons = async () => {
-      try {
-        // 動態導入 supabase 函數
-        const { supabase } = await import('../../lib/supabase');
-        const supabaseClient = supabase();
-
-        const { data, error } = await supabaseClient
-          .from('lessons')
-          .select('id, title, metadata');
-
-        if (error) {
-          console.error('Error fetching lessons:', error);
-          return;
-        }
-
-        setLessons((data || []) as Lesson[]);
-      } catch (error) {
-        console.error('Error in fetchLessons:', error);
-      }
-    };
-
-    fetchLessons();
-  }, []);
 
   useEffect(() => {
     const stamp = () => setPrintedAt(new Date().toLocaleString(language === 'zh-TW' ? 'zh-TW' : 'en-US'));
