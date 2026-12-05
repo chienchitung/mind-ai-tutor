@@ -29,6 +29,21 @@ describe('public game manifest presentation compatibility', () => {
     expect(game.lessons[0].description).toBe('老師原始摘要');
     expect(game.lessons[1]).toMatchObject({ role: 'final', isFinal: true });
   });
+  it('keeps a text-only final and uses only the active interactive link', async () => {
+    rpc.mockResolvedValueOnce({ error: null, data: {
+      id: 'case-study',
+      title: '個案分析',
+      settings: null,
+      lessons: [{ ...row('one', 1), genially_link: '', metadata: {
+        genially_link: 'https://view.genially.com/paused',
+        learning_flow: 'content_first',
+      } }],
+    } });
+    const game = await getPublicGameManifest('case-study');
+    expect(game.lessons[0]).toMatchObject({
+      role: 'final', isFinal: true, showGame: false, geniallyLink: null, learningFlow: 'content_first',
+    });
+  });
   it('isolates stories between two games referencing the same lesson', async () => {
     for (const scenario of ['活動預算', '研究資料']) {
       rpc.mockResolvedValueOnce({ error: null, data: { id: scenario, title: scenario, settings: { lessonOverrides: { shared: { mission: { scenario } } } }, lessons: [row('shared', 1)] } });

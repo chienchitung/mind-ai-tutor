@@ -6,8 +6,41 @@ export function lessonStage(wasCompletedOnEntry: boolean, submitted: boolean, co
   return correct ? 'complete' : 'retry'
 }
 
-export function initialLessonTab(intro: boolean, final: boolean, flow: 'challenge_first' | 'content_first' = 'challenge_first') {
-  return intro ? 'content' : final ? 'game' : flow === 'content_first' ? 'content' : 'practice'
+export const lessonLearningFlows = ['challenge_first', 'content_first'] as const
+export type LessonLearningFlow = typeof lessonLearningFlows[number]
+type LessonTab = 'content' | 'practice' | 'game'
+
+export function readLearningFlow(value: unknown): LessonLearningFlow | undefined {
+  return value === 'challenge_first' || value === 'content_first' ? value : undefined
+}
+
+export function lessonTabs(args: {
+  intro: boolean
+  final: boolean
+  flow?: LessonLearningFlow
+  interactive: boolean
+}): readonly [LessonTab, ...LessonTab[]] {
+  const { intro, final, flow, interactive } = args
+  if (intro) return ['content']
+  const challenge = final && interactive ? 'game' : 'practice'
+  const contentFirst = flow ? flow === 'content_first' : final && !interactive
+  return contentFirst ? ['content', challenge] : [challenge, 'content']
+}
+
+/** Accept a public HTTPS link. Canva's public view URL also needs its embed parameter. */
+export function interactiveMaterialUrl(value?: string | null): string | null {
+  if (!value?.trim()) return null
+  try {
+    const url = new URL(value.trim())
+    if (url.protocol !== 'https:' || url.username || url.password) return null
+    if ((url.hostname === 'www.canva.com' || url.hostname === 'canva.com') &&
+        /^\/design\/[^/]+(?:\/[^/]+)?\/view\/?$/.test(url.pathname) && !url.searchParams.has('embed')) {
+      url.searchParams.append('embed', '')
+    }
+    return url.href
+  } catch {
+    return null
+  }
 }
 
 export function mentorGreeting(lessonTitle?: string, greeting?: string, mentorName = '洛奇', greetingLead = '我們先看看已知線索，再決定下一步。') {

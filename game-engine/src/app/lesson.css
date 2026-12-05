@@ -67,6 +67,9 @@
 .lesson-empty,.lesson-interactive-note { color:#586e82; font-size:14px; line-height:1.75; }
 .lesson-interactive-note { margin-bottom:16px; }
 .lesson-interactive { overflow:hidden; border-radius:12px; background:#f0f4f9; }
+.lesson-interactive iframe { display:block; width:100%; aspect-ratio:16/9; border:0; }
+.lesson-interactive-material { display:grid; gap:8px; }
+.lesson-interactive-material > a { justify-self:start; font-size:14px; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
 .lesson-navigation { display:flex; justify-content:space-between; gap:12px; margin-top:24px; }
 .lesson-navigation.is-intro { padding:18px 20px; align-items:center; border:1px solid #dbe5ee; border-radius:16px; background:#fff; box-shadow:0 5px 20px #173b620d; }
 .lesson-complete-action { width:100%; display:flex; align-items:center; justify-content:space-between; gap:22px; }

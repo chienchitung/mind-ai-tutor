@@ -1,15 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { initialLessonTab, mentorGreeting } from './lesson-presentation'
+import { interactiveMaterialUrl, lessonTabs, mentorGreeting } from './lesson-presentation'
 
-describe('initialLessonTab', () => {
+describe('lessonTabs', () => {
   it('honors the teacher-selected flow for standard lessons', () => {
-    expect(initialLessonTab(false, false, 'challenge_first')).toBe('practice')
-    expect(initialLessonTab(false, false, 'content_first')).toBe('content')
+    expect(lessonTabs({ intro: false, final: false, interactive: false, flow: 'challenge_first' })).toEqual(['practice', 'content'])
+    expect(lessonTabs({ intro: false, final: false, interactive: true, flow: 'content_first' })).toEqual(['content', 'practice'])
   })
 
-  it('keeps intro and final lesson entry points stable', () => {
-    expect(initialLessonTab(true, false, 'challenge_first')).toBe('content')
-    expect(initialLessonTab(false, true, 'content_first')).toBe('game')
+  it('provides the content and final answer for a text-only final', () => {
+    expect(lessonTabs({ intro: false, final: true, interactive: false })).toEqual(['content', 'practice'])
+    expect(lessonTabs({ intro: false, final: true, interactive: false, flow: 'challenge_first' })).toEqual(['practice', 'content'])
+  })
+
+  it('adds the interactive final workspace and follows the configured order', () => {
+    expect(lessonTabs({ intro: false, final: true, interactive: true })).toEqual(['game', 'content'])
+    expect(lessonTabs({ intro: false, final: true, interactive: true, flow: 'content_first' })).toEqual(['content', 'game'])
+  })
+})
+
+describe('interactiveMaterialUrl', () => {
+  it('embeds public Canva view links and retains Genially links', () => {
+    const canva = 'https://www.canva.com/design/ABC/public-view/view'
+    expect(interactiveMaterialUrl(canva)).toBe(canva + '?embed=')
+    expect(interactiveMaterialUrl(canva + '?embed')).toBe(canva + '?embed')
+    expect(interactiveMaterialUrl(' https://view.genially.com/ABC ')).toBe('https://view.genially.com/ABC')
+  })
+
+  it('accepts only HTTPS material links without credentials', () => {
+    expect(interactiveMaterialUrl(null)).toBeNull()
+    expect(interactiveMaterialUrl('javascript:alert(1)')).toBeNull()
+    expect(interactiveMaterialUrl('https://user:secret@www.canva.com')).toBeNull()
   })
 })
 

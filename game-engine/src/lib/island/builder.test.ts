@@ -22,9 +22,13 @@ describe('island builder', () => {
       expect(land.regions).toHaveLength(4)
       const route = buildRoute(ISLAND_THEMES[template], land.spots, stops, {})
       expect(route.labels).toHaveLength(stops.length)
-      const indices = new Set<number>()
-      route.root.traverse(o => { if (o.userData.lessonIndex !== undefined) indices.add(o.userData.lessonIndex) })
-      expect([...indices].sort()).toEqual([0, 1, 2, 3, 4])
+      const sites = route.root.children.filter(object => object instanceof THREE.Group)
+      expect(sites.map(site => site.position.toArray())).toEqual(
+        land.spots.slice(0, stops.length).map(spot => [spot.x, spot.y, spot.z]),
+      )
+      route.root.traverse(object => {
+        if (object instanceof THREE.Mesh) expect((object.material as THREE.Material).visible).toBe(true)
+      })
       land.dispose(); route.dispose()
     })
   })

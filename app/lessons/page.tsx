@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { LessonDraftPreview } from '@/components/lessons/LessonDraftPreview';
+import { LessonDraftPreview, type LessonEditorValues } from '@/components/lessons/LessonDraftPreview';
 import * as z from 'zod';
 import { useLanguage } from '@/app/contexts/LanguageContext';
 import { useTranslation } from '@/lib/translations';
@@ -27,6 +27,7 @@ import { EmptyState, PageLoader } from '@/components/ui/page-state';
 import { EditorWorkspace } from '@/components/layout/EditorWorkspace';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { DeleteConfirmation } from '@/components/ui/delete-confirmation';
+import { interactiveMaterialUrl, lessonLearningFlows, readLearningFlow } from '@/game-engine/src/lib/lesson-presentation';
 
 // A .min(1, message) alone only covers the "too short" Zod issue, which
 // requires the value to already BE a string. A genuinely missing/wrong-typed
@@ -91,6 +92,22 @@ function safeParse(str: string, defaultValue: any = []): any {
   }
 }
 
+const defaultLessonValues: LessonEditorValues = {
+  title: "",
+  cardDescription: "",
+  markdownContent: "",
+  duration: 30,
+  level: "Beginner",
+  topics: "",
+  showInteractiveMaterial: false,
+  geniallyLink: "",
+  learningFlow: 'content_first',
+  learningObjective: "",
+  mentorMessage: "",
+  teachingContent: "",
+  practiceExercises: [{ question: "", answer: "", explanation: "" }]
+};
+
 export default function LessonsPage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<Lesson | null>(null);
@@ -128,11 +145,11 @@ export default function LessonsPage() {
   // Which field the error-summary links should jump to and focus - the
   // first invalid field in that section, not just "somewhere in there".
   function firstBasicsErrorField(errors: typeof form.formState.errors) {
-    return (['title', 'cardDescription', 'duration', 'level', 'topics', 'geniallyLink'] as const)
+    return (['title', 'cardDescription', 'duration', 'level', 'topics'] as const)
       .find((key) => errors[key]) ?? null;
   }
   function firstDesignErrorField(errors: typeof form.formState.errors) {
-    return (['learningObjective', 'mentorMessage'] as const)
+    return (['learningObjective', 'mentorMessage', 'learningFlow'] as const)
       .find((key) => errors[key]) ?? null;
   }
   function firstPracticeErrorField(errors: typeof form.formState.errors): string | null {
@@ -157,7 +174,9 @@ export default function LessonsPage() {
     duration: requiredNumber(t('duration') + t('field_required')),
     level: requiredString(t('level') + t('field_required')),
     topics: requiredString(t('required_topics')),
-    geniallyLink: z.union([z.string().url(t('enter_genially_url')), z.literal('')]).optional(),
+    showInteractiveMaterial: z.boolean(),
+    geniallyLink: z.string(),
+    learningFlow: z.enum(lessonLearningFlows),
     learningObjective: requiredString(language === 'zh-TW' ? '請填寫學生完成後能做到的事' : 'Describe what students can do after this lesson').max(200),
     mentorMessage: z.string().max(300),
     // No .min(1) here on purpose: only the "生成練習題" button actually
@@ -175,7 +194,10 @@ export default function LessonsPage() {
       answer: requiredString(t('answer') + t('field_required')),
       explanation: requiredString(t('explanation') + t('field_required')),
     })).min(1, t('exercise_required'))
-  });
+  }).check(z.refine(
+    values => !values.showInteractiveMaterial || interactiveMaterialUrl(values.geniallyLink) !== null,
+    { path: ['geniallyLink'], message: language === 'zh-TW' ? '請輸入有效的 HTTPS 教材連結。' : 'Enter a valid HTTPS material URL.' },
+  ));
 
   // 使用useMemo緩存轉換函數的結果
   const translatedLevels = useMemo(() => ({
@@ -187,27 +209,20 @@ export default function LessonsPage() {
   // Form setup
   const form = useForm<z.infer<typeof lessonFormSchema>>({
     resolver: zodResolver(lessonFormSchema),
-    defaultValues: {
-      title: "",
-      cardDescription: "",
-      markdownContent: "",
-      duration: 30,
-      level: "Beginner",
-      topics: "",
-      geniallyLink: "",
-      learningObjective: "",
-      mentorMessage: "",
-      teachingContent: "",
-      practiceExercises: [{ question: "", answer: "", explanation: "" }]
-    }
+    defaultValues: defaultLessonValues,
   });
+
+  const role = editingLesson?.metadata?.game_role;
+  const lessonRole = role === 'intro' || role === 'final' ? role : 'standard';
+  const showInteractiveMaterial = form.watch('showInteractiveMaterial');
+  const interactivePreview = showInteractiveMaterial ? interactiveMaterialUrl(form.watch('geniallyLink')) : null;
 
   const confirmLeave = useUnsavedChanges(showEditForm && form.formState.isDirty, showEditForm && (form.formState.isSubmitting || isGenerating));
   const closeEditor = () => {
     if (!confirmLeave()) return;
     setShowEditForm(false);
     setEditingLesson(null);
-    form.reset();
+    form.reset(defaultLessonValues);
     setPracticeExercises([{ question: '', answer: '', explanation: '' }]);
     setSaveError(null);
   };
@@ -280,7 +295,10 @@ export default function LessonsPage() {
         duration: editingLesson.duration,
         level: editingLesson.level,
         topics: editingLesson.topics.join(', '),
-        geniallyLink: editingLesson.genially_link,
+        showInteractiveMaterial: Boolean(interactiveMaterialUrl(editingLesson.genially_link)),
+        geniallyLink: editingLesson.genially_link.trim() || (typeof editingLesson.metadata?.genially_link === 'string' ? editingLesson.metadata.genially_link : ''),
+        learningFlow: readLearningFlow(editingLesson.metadata?.learning_flow)
+          ?? (editingLesson.metadata?.game_role === 'final' && !interactiveMaterialUrl(editingLesson.genially_link) ? 'content_first' : 'challenge_first'),
         learningObjective: typeof editingLesson.metadata?.learning_objective === 'string' ? editingLesson.metadata.learning_objective : editingLesson.description || '',
         mentorMessage: typeof editingLesson.metadata?.mentor_message === 'string' ? editingLesson.metadata.mentor_message : '',
         teachingContent: editingLesson.teaching_content,
@@ -353,9 +371,12 @@ export default function LessonsPage() {
         description: values.cardDescription.trim(),
       } as any;
 
-      // Create a JSON-friendly version of the data for storage
+      const savedLink = values.geniallyLink.trim();
+      const activeLink = values.showInteractiveMaterial ? savedLink : '';
+
       const jsonExtras = {
-        genially_link: values.geniallyLink || '',
+        genially_link: savedLink,
+        learning_flow: values.learningFlow,
         teaching_content: values.teachingContent,
         practice_exercises: practiceExercises,
         markdown_content: values.markdownContent || '',
@@ -371,23 +392,18 @@ export default function LessonsPage() {
         ...jsonExtras,
       };
 
-      // Store extended data as JSON in 'metadata' field if it exists
-      // or try each field individually
-      let lessonData: any = {
+      const lessonData = {
         ...basicLessonData,
-        // Try both approaches - if the columns exist, they'll be used
-        // If not, the error handling below will catch it
-        genially_link: values.geniallyLink || '',
+        genially_link: activeLink,
         teaching_content: values.teachingContent,
         practice_exercises: practiceExercises,
         markdown_content: values.markdownContent || '',
-        // Also try a metadata field that might exist
-        metadata: mergedMetadata
+        metadata: mergedMetadata,
       };
 
       if (editingLesson) {
         // First try updating with all fields
-        let response = await supabaseWithTypes
+        const response = await supabaseWithTypes
           .from('lessons')
           .update(lessonData)
           .eq('id', editingLesson.id);
@@ -395,15 +411,7 @@ export default function LessonsPage() {
         if (response.error) throw response.error;
 
         // For client-side state, use the full data model
-        const updatedLesson = {
-          ...editingLesson,
-          ...basicLessonData,
-          genially_link: values.geniallyLink || '',
-          teaching_content: values.teachingContent,
-          practice_exercises: practiceExercises,
-          markdown_content: values.markdownContent || '', // 添加markdown_content欄位
-          metadata: mergedMetadata,
-        };
+        const updatedLesson = { ...editingLesson, ...lessonData };
         
         // Update the lesson in state
         setLessons(prev => prev.map(lesson => 
@@ -423,37 +431,13 @@ export default function LessonsPage() {
           created_at: new Date().toISOString()
         };
         
-        // First try inserting with all fields and return inserted row
-        let response = await supabaseWithTypes
+        const response = await supabaseWithTypes
           .from('lessons')
           .insert([fullData])
           .select('*')
           .single();
+        if (response.error) throw response.error;
 
-        // If there's an error that might be due to missing columns
-        if (response.error && response.error.message.includes('column') && response.error.message.includes('does not exist')) {
-          console.warn('Encountered schema mismatch, trying with basic fields only:', response.error);
-          
-          // Try again with just the basic fields
-          const basicData = {
-            ...basicLessonData,
-            created_at: new Date().toISOString()
-          };
-          
-          response = await supabaseWithTypes
-            .from('lessons')
-            .insert([basicData])
-            .select('*')
-            .single();
-            
-          if (response.error) {
-            console.error('Failed even with basic fields:', response.error);
-            throw response.error;
-          }
-        } else if (response.error) {
-          throw response.error;
-        }
-        
         // Build client-side lesson from returned row to keep UUID id
         const inserted = response.data;
         const processedInserted: Lesson = {
@@ -463,7 +447,7 @@ export default function LessonsPage() {
           duration: inserted.duration ?? basicLessonData.duration,
           level: inserted.level ?? basicLessonData.level,
           topics: Array.isArray(inserted.topics) ? inserted.topics : (typeof inserted.topics === 'string' ? safeParse(inserted.topics, []) : []),
-          genially_link: inserted.genially_link || values.geniallyLink || '',
+          genially_link: inserted.genially_link ?? activeLink,
           teaching_content: inserted.teaching_content || values.teachingContent,
           practice_exercises: Array.isArray(inserted.practice_exercises) ? inserted.practice_exercises : (typeof inserted.practice_exercises === 'string' ? safeParse(inserted.practice_exercises, []) : practiceExercises),
           created_at: inserted.created_at || new Date().toISOString(),
@@ -483,7 +467,7 @@ export default function LessonsPage() {
       }
       
       setEditingLesson(null);
-      form.reset();
+      form.reset(defaultLessonValues);
       setPracticeExercises([{ question: "", answer: "", explanation: "" }]);
     } catch (error: any) {
       console.error('Error saving lesson:', error);
@@ -626,19 +610,7 @@ export default function LessonsPage() {
                   setSaveError(null);
                   setShowEditForm(true);
                   setPracticeExercises([{ question: "", answer: "", explanation: "" }]);
-                  form.reset({
-                    title: "",
-                    cardDescription: "",
-                    markdownContent: "",
-                    duration: 30,
-                    level: "Beginner",
-                    topics: "",
-                    geniallyLink: "",
-                    learningObjective: "",
-                    mentorMessage: "",
-                    teachingContent: "",
-                    practiceExercises: [{ question: "", answer: "", explanation: "" }]
-                  });
+                  form.reset(defaultLessonValues);
                 }}
               >
             <PlusCircle className="mr-2 h-4 w-4" />
@@ -702,7 +674,7 @@ export default function LessonsPage() {
                 </>}
               />
               
-              <LessonDraftPreview control={form.control} />
+              <LessonDraftPreview control={form.control} role={lessonRole} />
 
               <Card className="shadow-none">
                 <CardContent className="pt-5 md:pt-6">
@@ -712,6 +684,8 @@ export default function LessonsPage() {
                     const basicsField = firstBasicsErrorField(form.formState.errors);
                     const designField = firstDesignErrorField(form.formState.errors);
                     const practiceField = firstPracticeErrorField(form.formState.errors);
+                    const contentField = form.formState.errors.markdownContent ? 'markdownContent'
+                      : form.formState.errors.geniallyLink ? 'geniallyLink' : null;
                     // Clicking jumps to AND focuses the first invalid field in that
                     // section (form.setFocus scrolls the input into view itself),
                     // instead of just landing somewhere near the top of the section.
@@ -729,8 +703,8 @@ export default function LessonsPage() {
                               {language === 'zh-TW' ? '學習設計' : 'Learning design'}
                             </a>
                           )}
-                          {form.formState.errors.markdownContent && (
-                            <a href="#lesson-content" className="underline" onClick={(event) => { event.preventDefault(); form.setFocus('markdownContent'); }}>
+                          {contentField && (
+                            <a href="#lesson-content" className="underline" onClick={(event) => { event.preventDefault(); form.setFocus(contentField); }}>
                               {language === 'zh-TW' ? '教材內容' : 'Content'}
                             </a>
                           )}
@@ -855,22 +829,6 @@ export default function LessonsPage() {
                       )}
                     />
 
-                    <FormField
-                      control={form.control}
-                      name="geniallyLink"
-                      render={({ field }: { field: any }) => (
-                        <FormItem>
-                          <FormLabel>{t('genially_link')}</FormLabel>
-                          <FormControl>
-                            <Input 
-                              placeholder={t('enter_genially_url')}
-                              {...field} 
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
                   </div>
                   </section>
 
@@ -879,6 +837,25 @@ export default function LessonsPage() {
                       <h3 className="font-semibold">{language === 'zh-TW' ? '學習設計' : 'Learning design'}</h3>
                       <p className="mt-1 text-sm text-muted-foreground">{language === 'zh-TW' ? '設定學生進入關卡後先做什麼，以及 AI 助教如何引導。' : 'Set what students do first and how the AI tutor guides them.'}</p>
                     </div>
+
+                    {lessonRole !== 'intro' && (
+                      <FormField
+                        control={form.control}
+                        name="learningFlow"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{language === 'zh-TW' ? '學習順序' : 'Learning sequence'}</FormLabel>
+                            <FormControl>
+                              <select className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm sm:max-w-xs" {...field}>
+                                <option value="content_first">{language === 'zh-TW' ? '先讀教材' : 'Read the materials first'}</option>
+                                <option value="challenge_first">{language === 'zh-TW' ? '先做任務' : 'Try the mission first'}</option>
+                              </select>
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
 
                     <FormField
                       control={form.control}
@@ -913,7 +890,7 @@ export default function LessonsPage() {
                       <div>
                         <p className="font-medium">{language === 'zh-TW' ? '目前通關條件' : 'Current completion rule'}</p>
                         <p className="mt-1 leading-6 text-emerald-900/80">
-                          {editingLesson?.metadata?.game_role === 'intro'
+                          {lessonRole === 'intro'
                             ? (language === 'zh-TW' ? '學生閱讀並自行確認完成前導課程。' : 'Students review and confirm the introduction.')
                             : (language === 'zh-TW' ? '學生答對理解檢查後才會完成關卡。互動教材的觀看狀態不會單獨判定通關。' : 'Students complete the lesson after a correct knowledge check. Viewing an external activity alone does not complete it.')}
                         </p>
@@ -986,6 +963,47 @@ export default function LessonsPage() {
                       </FormItem>
                     )}
                   />
+                  <div className="space-y-3 rounded-lg border border-border/70 p-4">
+                    <FormField
+                      control={form.control}
+                      name="showInteractiveMaterial"
+                      render={({ field }) => (
+                        <FormItem className="flex items-center gap-3 space-y-0">
+                          <FormLabel className="flex flex-1 cursor-pointer items-center justify-between gap-3">
+                            {language === 'zh-TW' ? '顯示互動教材' : 'Show interactive material'}
+                            <FormControl>
+                              <input type="checkbox" role="switch" className="peer sr-only" name={field.name} ref={field.ref}
+                                checked={field.value} onBlur={field.onBlur} onChange={event => {
+                                  field.onChange(event.target.checked);
+                                  if (!event.target.checked) form.clearErrors('geniallyLink');
+                                }} />
+                            </FormControl>
+                            <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-muted-foreground/50 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-primary peer-checked:after:translate-x-5 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring" />
+                          </FormLabel>
+                        </FormItem>
+                      )}
+                    />
+                    {showInteractiveMaterial && (
+                      <FormField
+                        control={form.control}
+                        name="geniallyLink"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('genially_link')}</FormLabel>
+                            <FormControl>
+                              <Input inputMode="url" placeholder={t('enter_genially_url')} {...field} />
+                            </FormControl>
+                            <FormMessage />
+                            {interactivePreview && (
+                              <a href={interactivePreview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-primary underline underline-offset-4">
+                                <ExternalLink size={14} aria-hidden="true" />{language === 'zh-TW' ? '預覽互動教材' : 'Preview interactive material'}
+                              </a>
+                            )}
+                          </FormItem>
+                        )}
+                      />
+                    )}
+                  </div>
                   </section>
 
                   <section id="lesson-practice" className="scroll-mt-24 lg:scroll-mt-64 space-y-4 rounded-xl border border-border/70 p-4 sm:p-5">

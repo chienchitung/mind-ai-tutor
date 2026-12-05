@@ -14,12 +14,12 @@ import Link from 'next/link'
 import { State, type ChatMessage } from '@/types/lesson'
 import { getProgress, updateLessonProgress, wholeGameTimeKnown } from '@/lib/progress'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
-import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, getGeniallyLink, getLessonMarkdownContent, getPublicLesson, checkLessonAnswer, ANSWER_CHECK_UNAVAILABLE, type AnswerCheck } from '@/lib/supabase'
+import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, getPublicLesson, checkLessonAnswer, ANSWER_CHECK_UNAVAILABLE, type AnswerCheck, type PublicLesson } from '@/lib/supabase'
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm'
 import { MentorAvatar } from '@/components/MentorAvatar'
 import { LessonAnswer, LessonMarkdown, ChallengeHeading } from '@/components/LessonChallenge'
-import { initialLessonTab, introMentorPrompts, lessonStage, mentorGreeting, mentorPrompts } from '@/lib/lesson-presentation'
+import { interactiveMaterialUrl, introMentorPrompts, lessonStage, lessonTabs, mentorGreeting, mentorPrompts, readLearningFlow } from '@/lib/lesson-presentation'
 import { attachLessonChatMessages, getLearningRecordId, getOrCreateQuestionCount, incrementQuestionCount, saveChatMessage, saveGuestChatMessage, hasLinkedStudent } from '@/lib/supabase'
 import { LessonChatLog, type LoggedMessage } from '@/lib/chat-log'
 import { getPublicGameManifest } from '@/lib/game-manifest'
@@ -332,6 +332,15 @@ const formatExplanation = (explanation: string) => {
 // worked answer - see handleAnswerSubmit.
 const REVEAL_EXPLANATION_AFTER_ATTEMPTS = 3;
 
+function InteractiveMaterial({ url, title }: { url: string; title?: string }) {
+  return <div className="lesson-interactive-material">
+    <div className="lesson-interactive">
+      <iframe title={title ? `${title} · 互動教材` : '互動教材'} src={url} loading="lazy" allowFullScreen />
+    </div>
+    <a href={url} target="_blank" rel="noopener noreferrer">在新分頁開啟互動教材</a>
+  </div>;
+}
+
 export default function ExcelLearningPlatform({
   params,
   gameId,
@@ -451,8 +460,7 @@ export default function ExcelLearningPlatform({
   if (!chatLogRef.current) chatLogRef.current = new LessonChatLog();
   const chatLog = chatLogRef.current;
 
-  // 添加 lessonMarkdown 狀態
-  const [lessonMarkdown, setLessonMarkdown] = useState<string | null>(null);
+  const [legacyMaterials, setLegacyMaterials] = useState<{ id: string; lesson: PublicLesson | null } | null>(null);
 
   // 修改 getLessonNumber 函數使用 lesson_id
   const getLessonNumber = (lessonId: string): number => {
@@ -610,65 +618,17 @@ export default function ExcelLearningPlatform({
   }, [resolvedParams.id, showRewardDialog, fetchExercisesAndProgress, gameId, assignmentId]);
 
 
-  // 載入課程時獲取 Genially 連結 - 使用 useEffect 確保只在客戶端執行
   useEffect(() => {
-    const fetchGeniallyLink = async () => {
-      try {
-        if (gameId) {
-          const configuredLink = lessons.find(
-            lesson => lesson.lesson_id === lessonState.currentLesson,
-          )?.geniallyLink;
-          setGeniallyLink(configuredLink ?? null);
-          return;
-        }
-        // 從 Supabase 獲取當前課程的 Genially 連結
-        const link = await getGeniallyLink(lessonState.currentLesson);
-        if (link) {
-          setGeniallyLink(link);
-        } else {
-          setGeniallyLink(null);
-        }
-      } catch (error) {
-        console.error('Error fetching Genially link:', error);
-        setGeniallyLink(null);
-      }
-    };
-    
-    fetchGeniallyLink();
-  }, [lessonState.currentLesson, gameId, lessons]);
-
-  // 添加獲取課程 Markdown 內容的函數
-  useEffect(() => {
-    const fetchLessonMarkdown = async () => {
-      setContentLoading(true); // 開始加載時設置為 true
-      try {
-        if (gameId) {
-          const configuredContent = lessons.find(
-            lesson => lesson.lesson_id === lessonState.currentLesson,
-          )?.markdownContent;
-          setLessonMarkdown(configuredContent || null);
-          return;
-        }
-        // 從 Supabase 獲取當前課程的 Markdown 內容
-        const markdown = await getLessonMarkdownContent(lessonState.currentLesson);
-        if (markdown) {
-          setLessonMarkdown(markdown);
-        } else {
-          setLessonMarkdown(null);
-        }
-      } catch (error) {
-        console.error('Error fetching lesson markdown content:', error);
-        setLessonMarkdown(null);
-      } finally {
-        // 無論成功或失敗，都將加載狀態設為 false
-        setTimeout(() => {
-          setContentLoading(false);
-        }, 300); // 短暫延遲確保 DOM 更新
-      }
-    };
-    
-    fetchLessonMarkdown();
-  }, [lessonState.currentLesson, gameId, lessons]);
+    const id = lessonState.currentLesson;
+    if (gameId || !id) return;
+    let active = true;
+    void getPublicLesson(id).then(lesson => {
+      if (active) setLegacyMaterials({ id, lesson });
+    }, () => {
+      if (active) setLegacyMaterials({ id, lesson: null });
+    });
+    return () => { active = false; };
+  }, [lessonState.currentLesson, gameId]);
 
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
@@ -1133,15 +1093,18 @@ export default function ExcelLearningPlatform({
     }
   };
 
-  // 前導課程（編號 0）僅顯示內容；第 5 關顯示遊戲；其他顯示內容+挑戰
   const lessonNumber = getLessonNumber(lessonState.currentLesson);
-  const showTabs = isFinalLesson(lessonState.currentLesson)
-    ? ['game']
-    : isIntroLesson(lessonState.currentLesson)
-      ? ['content']
-      : currentLesson?.learningFlow === 'content_first'
-        ? ['content', 'practice']
-        : ['practice', 'content'];
+  const intro = isIntroLesson(lessonState.currentLesson);
+  const final = isFinalLesson(lessonState.currentLesson);
+  const legacy = legacyMaterials?.id === lessonState.currentLesson ? legacyMaterials : null;
+  const contentLoading = !gameId && !legacy;
+  const lessonMarkdown = gameId
+    ? currentLesson?.markdownContent
+    : legacy?.lesson?.markdown_content || legacy?.lesson?.teaching_content;
+  const interactiveUrl = gameId ? currentLesson?.geniallyLink : interactiveMaterialUrl(legacy?.lesson?.genially_link);
+  const flow = gameId ? currentLesson?.learningFlow : readLearningFlow(legacy?.lesson?.learning_flow);
+  const showTabs = lessonTabs({ intro, final, flow, interactive: Boolean(interactiveUrl) });
+  const challengeTab = showTabs.find(tab => tab !== 'content');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -1499,18 +1462,12 @@ export default function ExcelLearningPlatform({
       onHint={() => { setLessonState(previous => ({ ...previous, showChat: true })); handleInsertPreset(mentorPrompts[1].prompt); }} />
   ) : null;
 
-  // 添加 geniallyLink 狀態來存儲連結
-  const [geniallyLink, setGeniallyLink] = useState<string | null>(null);
-
   // 在組件渲染前確保 Markdown 內容已準備好
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
     setIsClient(true);
   }, []);
-
-  // 增加內容加載狀態
-  const [contentLoading, setContentLoading] = useState(true);
 
   const starsPerLesson = gameDefinition?.settings.rewards?.starsPerLesson ?? 10;
   const xpPerLesson = gameDefinition?.settings.rewards?.xpPerLesson ?? 20;
@@ -1562,13 +1519,13 @@ export default function ExcelLearningPlatform({
           </div>
 
           {currentLesson && <MissionBrief lesson={currentLesson} mentorName={mentor.name} storyLabel={experience.lesson.storyLabel} />}
-          <Tabs key={lessonState.currentLesson + (currentLesson?.role || "")} ref={tabsRef} defaultValue={initialLessonTab(isIntroLesson(lessonState.currentLesson), isFinalLesson(lessonState.currentLesson), currentLesson?.learningFlow)} className="lesson-tabs">
-            {!isIntroLesson(lessonState.currentLesson) && (
+          <Tabs key={`${lessonState.currentLesson}:${showTabs.join(',')}`} ref={tabsRef} defaultValue={showTabs[0]} className="lesson-tabs">
+            {!intro && (
             <TabsList className="lesson-tab-list" style={{ gridTemplateColumns: `repeat(${showTabs.length}, 1fr)` }}>
               {showTabs.map((tab, index) => (
                 <TabsTrigger key={tab} value={tab} className="lesson-tab">
                   <span className="lesson-tab-step" aria-hidden="true">{index + 1}</span>
-                  {tab === 'practice' ? <><Zap className="w-5 h-5" />{experience.lesson.practiceTab}</> : tab === 'game' ? <><FileSpreadsheet className="w-5 h-5" />{experience.lesson.interactiveTab}</> : experience.lesson.contentTab}
+                  {tab === 'practice' ? <><Zap className="w-5 h-5" />{final ? experience.lesson.finalTitle : experience.lesson.practiceTab}</> : tab === 'game' ? <><FileSpreadsheet className="w-5 h-5" />{experience.lesson.interactiveTab}</> : experience.lesson.contentTab}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -1725,91 +1682,38 @@ export default function ExcelLearningPlatform({
                       </div>
                     )}
                     
-                    <div className="mt-8 border-t pt-8">
-                      <h3 className="text-xl font-semibold mb-4">互動教學</h3>
-                      {geniallyLink ? (
-                        <div style={{width: '100%', margin: '0 auto', maxWidth: '1200px'}}>
-                          <div style={{position: 'relative', paddingBottom: '56.25%', paddingTop: 0, height: 0}}>
-                            <iframe 
-                              title={currentLesson?.title ?? 'Interactive learning game'}
-                              style={{
-                                position: 'absolute',
-                                top: 0,
-                                left: 0,
-                                width: '100%',
-                                height: '100%',
-                                border: 'none'
-                              }}
-                              src={geniallyLink}
-                              allowFullScreen={true}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="p-4 bg-gray-50 rounded-lg text-center text-gray-500">
-                          互動教學內容正在加載中...
-                        </div>
-                      )}
-                    </div>
+                    {interactiveUrl && challengeTab !== 'game' && (
+                      <section className="mt-8 border-t pt-8" aria-label="互動教材">
+                        <h3 className="mb-4 text-xl font-semibold">互動教材</h3>
+                        <InteractiveMaterial url={interactiveUrl} title={currentLesson?.title} />
+                      </section>
+                    )}
                   </div>
                 </Card>
               </TabsContent>
             )}
-            
-            {showTabs.includes('practice') && (
-              <TabsContent value="practice">
+
+            {challengeTab && (
+              <TabsContent value={challengeTab}>
                 <Card className="lesson-challenge-card">
-                  <ChallengeHeading stage={stage} stars={starsPerLesson} xp={xpPerLesson} kicker={experience.lesson.challengeKicker} title={experience.lesson.challengeTitle} />
+                  <ChallengeHeading final={final} stage={stage} stars={starsPerLesson} xp={xpPerLesson}
+                    kicker={final ? experience.lesson.finalKicker : experience.lesson.challengeKicker}
+                    title={final ? experience.lesson.finalTitle : experience.lesson.challengeTitle} />
                   <div className="lesson-challenge-body">
+                    {challengeTab === 'game' && interactiveUrl && (
+                      <>
+                        <p className="lesson-interactive-note">查看互動教材後，在下方輸入最終答案。</p>
+                        <InteractiveMaterial url={interactiveUrl} title={currentLesson?.title} />
+                      </>
+                    )}
                     <section className="lesson-task" aria-label="任務題目">
                       <h3>這次要解決的問題</h3>
                       {exercisesData.length > 0 ? <LessonMarkdown>{formatExerciseContent(exercisesData[0].question)}</LessonMarkdown> : <p className="lesson-empty">目前尚無可顯示的題目。請先查看學習資料，或聯絡老師確認關卡設定。</p>}
                     </section>
-                    {renderAnswer()}
+                    {renderAnswer(final)}
                   </div>
                 </Card>
               </TabsContent>
-            )}
-
-            {showTabs.includes('game') && (
-            <TabsContent value="game">
-              <Card className="lesson-challenge-card">
-                <ChallengeHeading final stage={stage} stars={starsPerLesson} xp={xpPerLesson} kicker={experience.lesson.finalKicker} title={experience.lesson.finalTitle} />
-                <div className="lesson-challenge-body">
-                  <p className="lesson-interactive-note">完成互動教材後，在下方輸入最終答案。觀看教材不會自動通關。</p>
-
-                  {/* 遊戲區塊 */}
-                  <div className="lesson-interactive">
-                    <div style={{width: '100%', margin: '0 auto', maxWidth: '1200px'}}>
-                      <div style={{position: 'relative', paddingBottom: '56.25%', paddingTop: 0, height: 0}}>
-                        {geniallyLink ? (
-                          <iframe 
-                            title={currentLesson?.title ?? 'Interactive learning game'}
-                            style={{
-                              position: 'absolute',
-                              top: 0,
-                              left: 0,
-                              width: '100%',
-                              height: '100%',
-                              border: 'none'
-                            }}
-                            src={geniallyLink}
-                            allowFullScreen={true}
-                          />
-                        ) : (
-                          <div className="absolute inset-0 flex items-center justify-center bg-gray-100 rounded-lg">
-                            <p className="text-gray-500">遊戲內容正在加載中...</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 答案輸入區塊 */}
-                  {renderAnswer(true)}
-                </div>
-              </Card>
-            </TabsContent>
             )}
           </Tabs>
 

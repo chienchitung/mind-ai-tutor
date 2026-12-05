@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import * as THREE from 'three'
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, MeshReflectorMaterial, OrbitControls, Sparkles, Stars, useGLTF } from '@react-three/drei'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { Flag } from 'lucide-react'
@@ -14,7 +14,7 @@ import { animateCharacter, buildPlayer } from '../../lib/island/character'
 import { FACE_CAMERA, WALK_SPEED, planWalk, redirectWalk, sampleWalk, standPoint, type Walk } from '../../lib/island/walker'
 import { MAX_DISTANCE, VIEW_DIRECTION, frameOpenIsland } from '../../lib/island/framing'
 import { gameAssetPath } from '../../lib/game-asset-path'
-import { stopForKey } from '../../lib/island/keyboard'
+import { directionForKey, stopForKey } from '../../lib/island/keyboard'
 import { CELEBRATION_SECONDS, cheerAt, confettiAt, confettiPieces } from '../../lib/island/celebration'
 
 export interface IslandSceneStop extends IslandRouteStop { label: string; ariaLabel: string }
@@ -24,10 +24,10 @@ interface IslandSceneProps {
   stops: IslandSceneStop[]
   selected: number
   /** Stop the player walks to; it starts at the student's current lesson. */
-  walkTo: number
-  /** Bumped when the student picks a stop that isn't open yet: the player shakes its head. */
-  refusals: number
+  movement: { to: number; focus: boolean }
+  reachedTo: number
   onSelect: (index: number) => void
+  onMoveKey: (key: string) => void
   /** A newly opened stop: when the player reaches it, confetti bursts and the player cheers. */
   celebrate: number | null
   /** Called once, when the player arrives at `celebrate`. */
@@ -35,8 +35,8 @@ interface IslandSceneProps {
   /** Called once the models have loaded and the island is on screen. */
   onReady: () => void
   reduceMotion: boolean
-  /** Bloom and reflections cost GPU time; small screens skip them. */
-  richEffects: boolean
+  /** Small screens display fewer badges and skip bloom and reflections. */
+  compact: boolean
 }
 
 /** The player is about this tall; the badge of the stop it stands at moves up to stay clear. */
@@ -111,7 +111,8 @@ function Confetti({ at, colors, startedAt }: { at: IslandSpot; colors: number[];
   return <instancedMesh ref={mesh} args={[geometry, material, pieces.length]} visible={false} frustumCulled={false} />
 }
 
-function World({ template, stops, selected, walkTo, refusals, onSelect, celebrate, onCelebrate, onReady, reduceMotion, richEffects }: IslandSceneProps) {
+function World({ template, stops, selected, movement, reachedTo, onSelect, celebrate, onCelebrate, onReady, reduceMotion, compact }: IslandSceneProps) {
+  const walkTo = movement.to
   const theme = ISLAND_THEMES[template]
   const layout = LAYOUT_FOR_TEMPLATE[template]
   const models = useIslandModels()
@@ -141,8 +142,6 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
   }, [template, theme.ring])
   useEffect(() => () => player.dispose(), [player])
   const walk = usePlayerWalk(layout, land.spots, Math.min(walkTo, stops.length - 1), reduceMotion)
-  const refusedAt = useRef(-Infinity)
-  useEffect(() => { if (refusals) refusedAt.current = performance.now() }, [refusals])
   // The celebration starts when the player arrives at the newly opened stop
   const celebratedAt = useRef(-Infinity)
   const celebrated = useRef(false)
@@ -164,15 +163,16 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     badges.current[selected]?.focus()
   }, [selected])
   const onBadgeKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (directionForKey(event.key) === null && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
     const next = stopForKey(event.key, index, stops.length)
     if (next === null) return
-    event.preventDefault()
     keyed.current = true
     onSelect(next)
   }
 
-  // The camera frames the island's open part until the student picks a stop, then follows the pick
-  const controls = useThree(state => state.controls) as unknown as { target: THREE.Vector3; maxDistance: number; update: () => void } | null
+  const controls = useThree(state => state.controls) as ComponentRef<typeof OrbitControls> | null
   const camera = useThree(state => state.camera)
   const scene = useThree(state => state.scene)
   const aspect = useThree(state => state.size.width / Math.max(1, state.size.height))
@@ -202,9 +202,14 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     // Haze begins past the island, however far back the camera is
     if (scene.fog instanceof THREE.Fog) { scene.fog.near = distance + 10; scene.fog.far = distance + 75 }
   }, [framing, camera, controls, scene])
-  const firstSelection = useRef(selected)
-  const picked = useRef(false)
-  if (selected !== firstSelection.current) picked.current = true
+  const following = useRef(false)
+  useEffect(() => { following.current = movement.focus }, [movement])
+  useEffect(() => {
+    if (!controls) return
+    const stopFollowing = () => { following.current = false }
+    controls.addEventListener('start', stopFollowing)
+    return () => controls.removeEventListener('start', stopFollowing)
+  }, [controls])
   const focus = useMemo(() => new THREE.Vector3(), [])
   const ring = useRef<THREE.Mesh>(null)
   useFrame(({ clock }, delta) => {
@@ -219,16 +224,18 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     player.root.rotation.y = frame.heading
     // Reduced motion: the walk is instant and the player holds still
     const time = reduceMotion ? 0 : clock.elapsedTime
-    // The player shakes its head when the student picks a stop that isn't open yet
-    const shake = reduceMotion ? 0 : Math.max(0, 1 - (performance.now() - refusedAt.current) / 700)
     const cheer = reduceMotion ? 0 : cheerAt((performance.now() - celebratedAt.current) / 1000)
-    animateCharacter(player, time, { moving: frame.moving, hopping: frame.hopping, shake, cheer })
-    // While the player walks the camera follows; after a pick it frames the picked stop.
-    const spot = land.spots[Math.min(selected, stops.length - 1)]
-    if (frame.moving) focus.set(frame.position.x, frame.position.y + 0.4, frame.position.z)
-    else if (picked.current) focus.set(spot.x, spot.y + 0.4, spot.z)
-    else focus.set(framing.center.x, framing.center.y, framing.center.z)
-    if (controls) { controls.target.lerp(focus, reduceMotion ? 1 : 0.06); controls.update() }
+    animateCharacter(player, time, { moving: frame.moving, hopping: frame.hopping, shake: 0, cheer })
+    if (controls && following.current) {
+      const point = frame.moving ? frame.position : land.spots[frame.target]
+      focus.set(point.x, point.y + 0.4, point.z)
+      controls.target.lerp(focus, reduceMotion ? 1 : 1 - Math.exp(-4 * delta))
+      if (!frame.moving && controls.target.distanceToSquared(focus) < 0.001) {
+        controls.target.copy(focus)
+        following.current = false
+      }
+      controls.update()
+    }
     if (reduceMotion) return
     const t = clock.elapsedTime
     animateIsland(land.root, t)
@@ -241,14 +248,6 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
       ring.current.scale.setScalar(1 + Math.sin(t * 3) * 0.05)
     }
   })
-
-  const pick = (event: ThreeEvent<MouseEvent>) => {
-    let object: THREE.Object3D | null = event.object
-    while (object && object.userData.lessonIndex === undefined) object = object.parent
-    if (!object) return
-    event.stopPropagation()
-    onSelect(object.userData.lessonIndex as number)
-  }
 
   const current = stops.findIndex(stop => stop.status === 'current')
   const currentSpot = current >= 0 ? land.spots[current] : null
@@ -282,11 +281,11 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     <primitive object={land.root} />
     {land.lake && <mesh rotation-x={-Math.PI / 2} position-y={land.lake.y}>
       <shapeGeometry args={[land.lake.shape]} />
-      {richEffects
+      {!compact
         ? <MeshReflectorMaterial color={hex(theme.lake ?? 0x74c6cc)} blur={[200, 80]} resolution={512} mixBlur={1} mixStrength={0.58} roughness={0.43} depthScale={0.4} minDepthThreshold={0.4} maxDepthThreshold={1.2} metalness={0.05} mirror={0.3} />
         : <meshStandardMaterial color={hex(theme.lake ?? 0x74c6cc)} roughness={0.3} />}
     </mesh>}
-    <primitive object={route.root} onClick={pick} />
+    <primitive object={route.root} />
     {currentSpot && <>
       <mesh ref={ring} rotation-x={-Math.PI / 2} position={[currentSpot.x, currentSpot.y + 0.06, currentSpot.z]}>
         <ringGeometry args={[0.85, 1.05, 32]} />
@@ -296,12 +295,16 @@ function World({ template, stops, selected, walkTo, refusals, onSelect, celebrat
     </>}
     <primitive object={player.root} />
     {celebrate !== null && !reduceMotion && land.spots[celebrate] && <Confetti at={land.spots[celebrate]} colors={confettiColors} startedAt={celebratedAt} />}
-    {route.labels.map((position, i) => <Html key={i} position={i === walkTo ? raisedLabels[i] : position} center zIndexRange={[30, 0]}>
-      <button type="button" ref={el => { badges.current[i] = el }} tabIndex={i === selected ? 0 : -1}
-        className={`island-badge is-${stops[i].status}${stops[i].final ? ' is-final' : ''}${i === selected ? ' is-selected' : ''}${arrived && i === celebrate ? ' is-unlocked' : ''}`}
-        aria-label={stops[i].ariaLabel} aria-pressed={i === selected} onClick={() => onSelect(i)} onKeyDown={event => onBadgeKey(event, i)}>{stops[i].intro ? <Flag size={14} strokeWidth={2.5} aria-hidden="true" /> : stops[i].label}</button>
-    </Html>)}
-    {richEffects && theme.glow && <EffectComposer>
+    {route.labels.map((position, i) => {
+      const stop = stops[i]
+      if (compact && Math.abs(i - reachedTo) > 1 && i !== selected && i !== walkTo) return null
+      return <Html key={i} position={i === walkTo ? raisedLabels[i] : position} center zIndexRange={[30, 0]}>
+        <button type="button" ref={el => { badges.current[i] = el }} tabIndex={i === selected ? 0 : -1}
+          className={`island-badge is-${stop.status}${stop.final ? ' is-final' : ''}${i === selected ? ' is-selected' : ''}${arrived && i === celebrate ? ' is-unlocked' : ''}`}
+          aria-label={stop.ariaLabel} aria-pressed={i === selected} onClick={() => onSelect(i)} onKeyDown={event => onBadgeKey(event, i)}>{stop.intro ? <Flag size={14} strokeWidth={2.5} aria-hidden="true" /> : stop.label}</button>
+      </Html>
+    })}
+    {!compact && theme.glow && <EffectComposer>
       <Bloom mipmapBlur luminanceThreshold={0.82} intensity={0.64} />
     </EffectComposer>}
   </>
@@ -348,8 +351,79 @@ function SkyDome({ top, horizon, floor }: { top: number; horizon: number; floor?
 }
 const SKY_RADIUS = 150
 
+const TAP_SLOP = 6
+const badgeAt = (target: EventTarget | null) => target instanceof Element ? target.closest('.island-badge') : null
+
+/** OrbitControls can rotate on the same pointer sequence that a browser later calls a click. */
+function useMapGestures() {
+  const gesture = useRef({
+    pointers: new Map<number, { x: number; y: number }>(),
+    cancelled: true,
+    badge: null as Element | null,
+  })
+  useEffect(() => {
+    const state = gesture.current
+    const move = (event: PointerEvent) => {
+      const origin = state.pointers.get(event.pointerId)
+      if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > TAP_SLOP) state.cancelled = true
+    }
+    const end = (event: PointerEvent) => {
+      move(event)
+      if (state.pointers.delete(event.pointerId) && event.type === 'pointercancel') state.cancelled = true
+    }
+    const reset = () => {
+      state.pointers.clear()
+      state.cancelled = true
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', end, true)
+    window.addEventListener('pointercancel', end, true)
+    window.addEventListener('blur', reset)
+    return () => {
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', end, true)
+      window.removeEventListener('pointercancel', end, true)
+      window.removeEventListener('blur', reset)
+    }
+  }, [])
+  return {
+    onPointerDownCapture(event: ReactPointerEvent<HTMLDivElement>) {
+      const state = gesture.current
+      if (state.pointers.size === 0) {
+        state.cancelled = event.button !== 0
+        state.badge = badgeAt(event.target)
+      } else {
+        state.cancelled = true
+      }
+      state.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    },
+    onWheelCapture() { gesture.current.cancelled = true },
+    onClickCapture(event: MouseEvent<HTMLDivElement>) {
+      // Keyboard activation has no pointer gesture to validate.
+      if (event.detail === 0) return
+      const state = gesture.current
+      const badge = badgeAt(event.target)
+      if (state.cancelled || state.pointers.size > 0 || state.badge !== badge) {
+        event.preventDefault()
+        event.stopPropagation()
+      } else if (!badge) {
+        event.currentTarget.focus({ preventScroll: true })
+      }
+    },
+  }
+}
+
 export default function IslandScene(props: IslandSceneProps) {
-  return <Canvas shadows flat dpr={[1, 1.75]} camera={{ position: [11, 13.5, 17.5], fov: CAMERA_FOV, near: 0.1, far: 220 }} aria-label="島嶼地圖">
+  const gestures = useMapGestures()
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || directionForKey(event.key) === null) return
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    if (!event.repeat) props.onMoveKey(event.key)
+  }
+  return <Canvas {...gestures} onKeyDown={onKeyDown} tabIndex={0} role="group"
+    aria-label="3D 地圖角色控制" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" className="island-viewport"
+    shadows flat dpr={[1, 1.75]} camera={{ position: [11, 13.5, 17.5], fov: CAMERA_FOV, near: 0.1, far: 220 }}>
     <OrbitControls makeDefault enableDamping minDistance={7} maxDistance={MAX_DISTANCE} maxPolarAngle={Math.PI * 0.44} />
     <World {...props} />
   </Canvas>

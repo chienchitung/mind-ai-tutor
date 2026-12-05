@@ -181,6 +181,61 @@ describe("lesson editor experience", () => {
     expect(mocks.update).toHaveBeenCalledOnce();
     expect(screen.getByDisplayValue("問題二")).toBeTruthy();
   });
+  it("hides published material while retaining its link to reopen later", async () => {
+    const url = "https://view.genially.com/example";
+    mocks.select.mockResolvedValue({
+      data: [{ ...lesson, genially_link: url }],
+      error: null,
+    });
+    await edit();
+    const toggle = screen.getByRole<HTMLInputElement>("switch", { name: "顯示互動教材" });
+    expect(toggle.checked).toBe(true);
+    expect(screen.getByRole("link", { name: "預覽互動教材" }).getAttribute("href")).toBe(url);
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText("Genially／Canva 連結")).toBeNull();
+    expect(screen.queryByText("查看互動教材")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "儲存變更" })[0]);
+    await waitFor(() => expect(mocks.update).toHaveBeenCalled());
+    const patch = mocks.update.mock.calls[0][0];
+    expect(patch).toMatchObject({ genially_link: "", metadata: { genially_link: url } });
+    fireEvent.click(await screen.findByRole("button", { name: "編輯" }));
+    await screen.findByRole("switch", { name: "顯示互動教材", checked: false });
+    fireEvent.click(screen.getByRole("switch", { name: "顯示互動教材" }));
+    expect(screen.getByDisplayValue(url)).toBeTruthy();
+  });
+
+  it("starts a new reading lesson with the interactive controls off after editing another lesson", async () => {
+    const url = "https://view.genially.com/existing";
+    mocks.select.mockResolvedValue({ data: [{ ...lesson, genially_link: url }], error: null });
+    await edit();
+    fireEvent.click(screen.getAllByRole("button", { name: "取消" })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: "建立課程" }));
+    expect(screen.getByRole<HTMLInputElement>("switch", { name: "顯示互動教材" }).checked).toBe(false);
+    expect(screen.getByLabelText<HTMLSelectElement>("學習順序").value).toBe("content_first");
+    expect(screen.queryByDisplayValue(url)).toBeNull();
+  });
+
+  it("validates an enabled material and saves the learning sequence shown in the preview", async () => {
+    await edit();
+    fireEvent.click(screen.getByRole("switch", { name: "顯示互動教材" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "儲存變更" })[0]);
+    await screen.findByText("請輸入有效的 HTTPS 教材連結。");
+    expect(mocks.update).not.toHaveBeenCalled();
+    const url = "https://www.canva.com/design/ABC/example/view";
+    fireEvent.change(screen.getByLabelText("Genially／Canva 連結"), { target: { value: url } });
+    expect(screen.getByRole("link", { name: "預覽互動教材" }).getAttribute("href")).toBe(url + "?embed=");
+    fireEvent.change(screen.getByLabelText("學習順序"), { target: { value: "content_first" } });
+    const sequence = screen.getByText("學生操作順序").parentElement?.querySelector("ol");
+    expect(sequence?.firstElementChild?.textContent).toContain("閱讀教材");
+    expect(sequence?.textContent).toContain("查看互動教材");
+    fireEvent.click(screen.getAllByRole("button", { name: "儲存變更" })[0]);
+    await waitFor(() => expect(mocks.update).toHaveBeenCalled());
+    expect(mocks.update.mock.calls[0][0]).toMatchObject({
+      genially_link: url,
+      metadata: { learning_flow: "content_first" },
+    });
+  });
+
   it("saves learning design without overwriting game builder metadata", async () => {
     await edit();
     fireEvent.change(screen.getByLabelText("學生完成後能做到什麼"), {

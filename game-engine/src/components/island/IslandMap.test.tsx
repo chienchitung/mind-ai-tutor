@@ -4,7 +4,15 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Lesson } from '../../types/lesson'
 
-const scene = vi.hoisted(() => ({ props: null as null | { selected: number; walkTo: number; refusals: number; celebrate: number | null; onSelect: (i: number) => void; onCelebrate: () => void; onReady: () => void } }))
+const scene = vi.hoisted(() => ({ props: null as null | {
+  selected: number
+  movement: { to: number; focus: boolean }
+  celebrate: number | null
+  onSelect: (i: number) => void
+  onMoveKey: (key: string) => void
+  onCelebrate: () => void
+  onReady: () => void
+} }))
 // The 3D scene is replaced by a stub that records what the map asks of it.
 vi.mock('next/dynamic', () => ({ default: () => (props: NonNullable<typeof scene.props>) => { scene.props = props; return null } }))
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }))
@@ -16,17 +24,54 @@ import { IslandMap } from './IslandMap'
 const lessons: Lesson[] = Array.from({ length: 6 }, (_, n) => ({ lesson_id: `l${n}`, title: `第 ${n} 關`, description: '', content: '', number: n }))
 let container: HTMLDivElement, root: Root
 beforeEach(() => { window.localStorage.clear(); container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container) })
-afterEach(() => { act(() => root.unmount()); container.remove() })
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals() })
 
 describe('IslandMap player', () => {
-  it('starts at the current lesson, walks to reached stops and refuses locked ones', () => {
+  const button = (label: string) => Array.from(container.querySelectorAll('button')).find(item => item.textContent === label)
+  const renderReady = () => {
     act(() => root.render(<IslandMap template="discovery" lessons={lessons} completedLessons={['l0', 'l1']} signedIn href={id => `/x/${id}`} onUnavailable={() => {}} />))
-    expect(scene.props).toMatchObject({ selected: 2, walkTo: 2, refusals: 0 })
+    act(() => scene.props!.onReady())
+  }
+
+  it('previews the selected stop and moves only when asked', () => {
+    renderReady()
+    expect(scene.props).toMatchObject({ selected: 2, movement: { to: 2, focus: false } })
     act(() => scene.props!.onSelect(0))
-    expect(scene.props).toMatchObject({ selected: 0, walkTo: 0, refusals: 0 })
+    expect(scene.props).toMatchObject({ selected: 0, movement: { to: 2, focus: false } })
+    act(() => button('前往此關')!.click())
+    expect(scene.props).toMatchObject({ selected: 0, movement: { to: 0, focus: true } })
+    expect(container.querySelector('.island-card a')?.getAttribute('href')).toBe('/x/l0')
     act(() => scene.props!.onSelect(4))
-    expect(scene.props).toMatchObject({ selected: 4, walkTo: 0, refusals: 1 })
+    expect(scene.props).toMatchObject({ selected: 4, movement: { to: 0 } })
+    expect(button('前往此關')).toBeUndefined()
     expect(container.textContent).toContain('先完成「第 3 關」')
+  })
+
+  it('moves from the avatar target with arrow keys and returns to current progress', () => {
+    renderReady()
+    act(() => scene.props!.onSelect(4))
+    act(() => scene.props!.onMoveKey('ArrowLeft'))
+    expect(scene.props).toMatchObject({ selected: 1, movement: { to: 1 } })
+    act(() => scene.props!.onMoveKey('ArrowDown'))
+    act(() => scene.props!.onMoveKey('ArrowRight'))
+    expect(scene.props).toMatchObject({ selected: 2, movement: { to: 2 } })
+    act(() => scene.props!.onMoveKey('ArrowUp'))
+    act(() => button('回到目前關卡')!.click())
+    expect(scene.props).toMatchObject({ selected: 2, movement: { to: 2, focus: true } })
+  })
+
+  it('previews stops that are outside the visible mobile markers', () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      matches: media.includes('max-width'), addEventListener() {}, removeEventListener() {},
+    }))
+    renderReady()
+    const list = container.querySelector('select')!
+    expect(list.options).toHaveLength(6)
+    act(() => {
+      list.value = '5'
+      list.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(scene.props).toMatchObject({ selected: 5, movement: { to: 2 } })
   })
 })
 
@@ -39,14 +84,14 @@ describe('IslandMap unlock celebration', () => {
     try {
       window.localStorage.setItem('game:g:island_seen_stop', '1')
       render(['l0', 'l1'])
-      expect(scene.props).toMatchObject({ walkTo: 1, celebrate: 2, selected: 2 })
+      expect(scene.props).toMatchObject({ movement: { to: 1 }, celebrate: 2, selected: 2 })
       // A slow model download: nothing moves, and nothing is remembered, until the island shows
       act(() => { vi.advanceTimersByTime(5000) })
-      expect(scene.props).toMatchObject({ walkTo: 1 })
+      expect(scene.props).toMatchObject({ movement: { to: 1 } })
       expect(window.localStorage.getItem('game:g:island_seen_stop')).toBe('1')
       act(() => scene.props!.onReady())
       act(() => { vi.advanceTimersByTime(800) })
-      expect(scene.props).toMatchObject({ walkTo: 2, celebrate: 2 })
+      expect(scene.props).toMatchObject({ movement: { to: 2 }, celebrate: 2 })
       expect(window.localStorage.getItem('game:g:island_seen_stop')).toBe('2')
       act(() => scene.props!.onCelebrate())
       expect(container.querySelector('[role="status"]')?.textContent).toContain('新關卡解鎖：第 2 關')
@@ -59,7 +104,7 @@ describe('IslandMap unlock celebration', () => {
 
   it('does not celebrate on the first visit or before signing in', () => {
     render(['l0', 'l1'])
-    expect(scene.props).toMatchObject({ walkTo: 2, celebrate: null })
+    expect(scene.props).toMatchObject({ movement: { to: 2 }, celebrate: null })
     act(() => root.unmount()); root = createRoot(container)
     window.localStorage.clear()
     window.localStorage.setItem('game:g:island_seen_stop', '0')
