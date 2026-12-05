@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, CreditCard, Globe, LogOut, Settings } from 'lucide-react';
+import { ChevronRight, CreditCard, Globe, LogOut, ReceiptText, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
@@ -161,6 +161,10 @@ export function AccountMenu({ user, variant, className }: AccountMenuProps) {
           </>
         )}
         <DropdownMenuGroup>
+          <DropdownMenuItem onClick={() => { if (confirmAppNavigation()) router.push('/settings/ai-points'); }}>
+            <ReceiptText className="mr-2 h-4 w-4" />
+            {zh ? 'AI 點數明細' : 'AI point usage'}
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => { if (confirmAppNavigation()) router.push('/settings'); }}>
             <Settings className="mr-2 h-4 w-4" />
             {t('settings')}

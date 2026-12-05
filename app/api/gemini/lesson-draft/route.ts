@@ -15,7 +15,8 @@ export async function POST(request: Request) {
     const input = lessonDraftRequestSchema.safeParse(await readJsonWithLimit(request, lessonDraftLimits.requestBytes));
     if (!input.success) return NextResponse.json({ error: 'INVALID_INPUT' }, { status: 400 });
 
-    const quotaResponse = await claimTeacherAi(access.client!, 'lesson_notes');
+    const kind = input.data.source.kind === 'pdf' ? 'lesson_draft_pdf' : 'lesson_draft';
+    const quotaResponse = await claimTeacherAi(access.client!, kind);
     if (quotaResponse) return quotaResponse;
 
     return NextResponse.json(await generateLessonDraft(input.data), {

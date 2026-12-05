@@ -20,7 +20,7 @@ export async function authorizeTeacherAi(request: Request) {
 
 export async function claimTeacherAi(
   client: Awaited<ReturnType<typeof getServerClient>>,
-  kind: 'quiz' | 'practice' | 'learning_analysis' | 'transcription' | 'lesson_notes',
+  kind: 'quiz' | 'practice' | 'learning_analysis' | 'transcription' | 'lesson_notes' | 'lesson_draft' | 'lesson_draft_pdf',
 ) {
   const quota = await client.rpc('claim_teacher_ai_generation', { p_kind: kind });
   if (quota.error || quota.data !== 'OK') {

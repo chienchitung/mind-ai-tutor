@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -10,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { User, Mail, CreditCard, Users, Webhook } from 'lucide-react';
+import { User, Mail, CreditCard, ReceiptText, Users, Webhook } from 'lucide-react';
 import { useLanguage } from '@/app/contexts/LanguageContext';
 import { useTranslation } from '@/lib/translations';
 import { PageLoader } from '@/components/ui/page-state';
@@ -182,6 +183,12 @@ export default function SettingsPage() {
       <PageHeader
         heading={t('settings')}
         text={t('manage_settings')}
+        actions={<Button variant="outline" asChild>
+          <Link href="/settings/ai-points">
+            <ReceiptText className="mr-2 h-4 w-4" aria-hidden="true" />
+            {language === 'zh-TW' ? 'AI 點數明細' : 'AI point usage'}
+          </Link>
+        </Button>}
       />
 
       <Tabs defaultValue="profile" className="w-full">
