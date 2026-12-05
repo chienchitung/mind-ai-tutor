@@ -1,6 +1,6 @@
 'use client'
 
-import { Component, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
@@ -11,7 +11,7 @@ import { canEnterLesson } from '../../lib/mission'
 import { experienceForTemplate } from '../../lib/template-experience'
 import { ISLAND_THEMES } from '../../lib/island/themes'
 import { regionOf } from '../../lib/island/layout'
-import type { IslandSceneStop } from './IslandScene'
+import type { IslandMarkerPreviewSource, IslandSceneStop } from './IslandScene'
 import { readSeenStop, rememberSeenStop, unlockFrom } from '../../lib/island/celebration'
 import { islandSummary, stopForKey } from '../../lib/island/keyboard'
 
@@ -28,7 +28,7 @@ const HINT_KEY = 'quest-island-hint:dismissed'
  * How to move around the island: shown until the student closes it, then one tap away behind a
  * help button. The keyboard line only appears on devices with a mouse (a keyboard is likely).
  */
-function IslandHint() {
+function IslandHint({ fullscreen }: { fullscreen: boolean }) {
   const [open, setOpen] = useState(() => {
     try { return window.localStorage.getItem(HINT_KEY) !== '1' } catch { return true }
   })
@@ -38,11 +38,54 @@ function IslandHint() {
   }
   if (!open) return <button type="button" className="island-hint-toggle" aria-label="島嶼操作說明" aria-expanded={false} onClick={() => setOpen(true)}><CircleHelp size={18} aria-hidden="true" /></button>
   return <div className="island-hint" role="note" aria-label="島嶼操作說明">
-    <p>點選已開放的關卡標記，直接進入任務。</p>
+    {fullscreen ? <>
+      <p className="island-hint-pointer">將游標移到關卡標記查看資訊，點選已開放的關卡開始任務。</p>
+      <p className="island-hint-touch">點一下關卡標記查看資訊，再點同一個已開放的關卡開始任務。</p>
+    </> : <p>點選已開放的關卡標記，直接進入任務。</p>}
     <p className="island-hint-keys">點一下 3D 畫面，再用 <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> 移動。按 <kbd>Tab</kbd> 可切換到關卡標記。</p>
     <p className="island-hint-drag">拖曳可以轉動視角，滾輪或兩指可以縮放。</p>
     <button type="button" className="island-hint-close" onClick={close}><X size={14} aria-hidden="true" />知道了</button>
   </div>
+}
+
+interface StopPreview {
+  index: number
+  marker: HTMLButtonElement
+  source: IslandMarkerPreviewSource | 'touch'
+}
+
+/** Follow the projected marker while the 3D camera moves and keep the card within the stage. */
+function IslandPreviewCard({ id, marker, children }: { id: string; marker: HTMLButtonElement; children: ReactNode }) {
+  const cardRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    const stage = card?.parentElement
+    if (!card || !stage) return
+
+    let frame: number
+    const position = () => {
+      const area = stage.getBoundingClientRect()
+      const badge = marker.getBoundingClientRect()
+      const onScreen = badge.width > 0 && badge.right >= area.left && badge.left <= area.right &&
+        badge.bottom >= area.top && badge.top <= area.bottom
+      card.style.visibility = onScreen ? 'visible' : 'hidden'
+      if (onScreen) {
+        const margin = 10
+        const width = card.offsetWidth
+        const height = card.offsetHeight
+        const center = (badge.left + badge.right) / 2 - area.left
+        const above = badge.top - area.top - height - margin
+        const preferredY = above >= margin ? above : badge.bottom - area.top + margin
+        const x = Math.max(margin, Math.min(center - width / 2, area.width - width - margin))
+        const y = Math.max(margin, Math.min(preferredY, area.height - height - margin))
+        card.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`
+      }
+      frame = requestAnimationFrame(position)
+    }
+    position()
+    return () => cancelAnimationFrame(frame)
+  }, [marker])
+  return <div ref={cardRef} id={id} className="island-card island-marker-preview" role="tooltip">{children}</div>
 }
 
 /** Any failure inside the 3D view hands the student back to the route map. */
@@ -68,10 +111,12 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
   const router = useRouter()
   const mapRef = useRef<HTMLDivElement>(null)
   const [fullscreen, setFullscreen] = useState<'native' | 'viewport' | null>(null)
+  const [preview, setPreview] = useState<StopPreview | null>(null)
   useEffect(() => {
     const sync = () => {
       const active = mapRef.current && document.fullscreenElement === mapRef.current
       setFullscreen(current => active ? 'native' : current === 'native' ? null : current)
+      if (!active) setPreview(null)
     }
     document.addEventListener('fullscreenchange', sync)
     return () => document.removeEventListener('fullscreenchange', sync)
@@ -84,6 +129,7 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
       if (event.key === 'Escape') {
         event.preventDefault()
         setFullscreen(null)
+        setPreview(null)
         return
       }
       if (event.key !== 'Tab') return
@@ -105,6 +151,7 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
   }, [fullscreen])
 
   const exitFullscreen = () => {
+    setPreview(null)
     if (fullscreen === 'native' && document.fullscreenElement === mapRef.current) {
       void document.exitFullscreen().catch(() => undefined)
     } else {
@@ -179,9 +226,13 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
     const next = stopForKey(key, movement.to, reachedTo + 1)
     if (next !== null) moveTo(next)
   }
-  const activateStop = (index: number) => {
+  const activateStop = (index: number, marker: HTMLButtonElement, touch: boolean) => {
     const lesson = lessons[index]
     if (!lesson) return
+    if (fullscreen && touch && (preview?.source !== 'touch' || preview.marker !== marker)) {
+      setPreview({ index, marker, source: 'touch' })
+      return
+    }
     setSelected(index)
     if (canEnterLesson(lessons, index, completedLessons, signedIn)) {
       exitFullscreen()
@@ -215,23 +266,45 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
   }), [lessons, completedLessons, currentIndex, experience])
 
   const summaryId = useId()
-  const lesson = lessons[selected]
-  if (!lesson) return null
-  const done = completedLessons.includes(lesson.lesson_id)
-  const unlocked = canEnterLesson(lessons, selected, completedLessons, signedIn)
-  const active = selected === currentIndex
-  const prerequisite = selected > 0 ? lessons[selected - 1]?.title : undefined
+  const tooltipId = useId()
+  const describeStop = (index: number) => {
+    const lesson = lessons[index]
+    if (!lesson) return null
+    const done = completedLessons.includes(lesson.lesson_id)
+    const unlocked = canEnterLesson(lessons, index, completedLessons, signedIn)
+    const active = index === currentIndex
+    const prerequisite = lessons[index - 1]?.title
+    return {
+      lesson, done, unlocked, active,
+      label: experience.home.stopLabel(lesson.role, lesson.number),
+      status: done ? '已完成' : active && signedIn ? '目前關卡' : unlocked ? '可開始' : !signedIn ? '登入後開始' : '待解鎖',
+      lockReason: !signedIn ? '登入後即可開始' : prerequisite ? `先完成「${prerequisite}」` : '尚未解鎖',
+    }
+  }
+  const selectedStop = describeStop(selected)
+  if (!selectedStop) return null
+  const { lesson, done, unlocked, active, label, status, lockReason } = selectedStop
+  const previewStop = fullscreen && preview ? describeStop(preview.index) : null
 
   return <div ref={mapRef} className={`island-map${fullscreen === 'viewport' ? ' is-viewport-fullscreen' : ''}`}
     role={fullscreen === 'viewport' ? 'dialog' : undefined}
     aria-modal={fullscreen === 'viewport' ? true : undefined}
     aria-label={fullscreen === 'viewport' ? '全螢幕島嶼地圖' : undefined}>
-    <div className="island-stage" role="group" aria-label="島嶼地圖" aria-describedby={summaryId}>
+    <div className="island-stage" role="group" aria-label="島嶼地圖" aria-describedby={summaryId}
+      onPointerDown={event => {
+        if (preview?.source === 'touch' && event.target instanceof Node && !preview.marker.contains(event.target)) setPreview(null)
+      }}>
       <p id={summaryId} className="island-sr-only">{islandSummary(lessons.length, lessons.filter(l => completedLessons.includes(l.lesson_id)).length, currentIndex >= 0 ? `${experience.home.stopLabel(lessons[currentIndex].role, lessons[currentIndex].number)}：${lessons[currentIndex].title}` : null)}</p>
       <IslandBoundary onError={onUnavailable}>
         <Suspense fallback={<IslandLoading />}>
           <IslandScene template={template} stops={stops} selected={selected} movement={movement}
             reachedTo={reachedTo} onSelect={setSelected} onActivate={activateStop} onMoveKey={moveWithKey}
+            markerPreview={fullscreen ? {
+              index: previewStop ? preview?.index : undefined,
+              tooltipId,
+              show: (index, marker, source) => setPreview({ index, marker, source }),
+              hide: (marker, source) => setPreview(current => current?.marker === marker && current.source === source ? null : current),
+            } : undefined}
             celebrate={celebrate} onCelebrate={() => setCheered(true)} onReady={() => setSceneReady(true)}
             reduceMotion={env.reduceMotion} compact={env.compact} />
         </Suspense>
@@ -241,7 +314,16 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
         {fullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
         <span>{fullscreen ? '退出全螢幕' : '全螢幕'}</span>
       </button>
-      <IslandHint />
+      <IslandHint fullscreen={Boolean(fullscreen)} />
+      {preview && previewStop && <IslandPreviewCard id={tooltipId} marker={preview.marker}>
+        <div className="island-marker-preview-heading">
+          <span className="quest-kicker">{previewStop.label}</span>
+          <span className="quest-status">{previewStop.status}</span>
+        </div>
+        <h3>{previewStop.lesson.title}</h3>
+        {previewStop.lesson.description && <p>{previewStop.lesson.description}</p>}
+        {!previewStop.unlocked && <span className="quest-lock"><LockKeyhole size={14} aria-hidden="true" />{previewStop.lockReason}</span>}
+      </IslandPreviewCard>}
       {/* Always present, so screen readers announce the unlock when it appears */}
       <div className="island-unlock-region" role="status">
         {cheered && celebrate !== null && <p className="island-unlock"><PartyPopper size={18} aria-hidden="true" />新關卡解鎖：{lessons[celebrate]?.title}</p>}
@@ -253,34 +335,36 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
         })}
       </ol>
     </div>
-    <div className="island-toolbar">
-      {env.compact && <label className="island-stop-list">
-        <span>關卡清單</span>
-        <select value={selected} onChange={event => setSelected(Number(event.target.value))}>
-          {stops.map((stop, i) => <option key={lessons[i].lesson_id} value={i}>{stop.ariaLabel}</option>)}
-        </select>
-      </label>}
-      <button type="button" className="island-control" disabled={!sceneReady} onClick={() => moveTo(reachedTo)}>
-        <LocateFixed size={16} aria-hidden="true" />回到目前關卡
-      </button>
-    </div>
-    <section className="island-card" aria-label="選取的關卡">
-      <div className="island-card-copy" aria-live="polite">
-        <span className="quest-kicker">{experience.home.stopLabel(lesson.role, lesson.number)}</span>
-        <h3>{lesson.title}</h3>
-        <p>{lesson.description || '進入關卡查看學習資料與任務指引。'}</p>
+    {!fullscreen && <>
+      <div className="island-toolbar">
+        {env.compact && <label className="island-stop-list">
+          <span>關卡清單</span>
+          <select value={selected} onChange={event => setSelected(Number(event.target.value))}>
+            {stops.map((stop, i) => <option key={lessons[i].lesson_id} value={i}>{stop.ariaLabel}</option>)}
+          </select>
+        </label>}
+        <button type="button" className="island-control" disabled={!sceneReady} onClick={() => moveTo(reachedTo)}>
+          <LocateFixed size={16} aria-hidden="true" />回到目前關卡
+        </button>
       </div>
-      <div className="island-card-footer">
-        <span className="quest-status">{done ? '已完成' : active && signedIn ? '目前關卡' : unlocked ? '可開始' : !signedIn ? '登入後開始' : '待解鎖'}</span>
-        <div className="island-card-actions">
-          {sceneReady && selected <= reachedTo && <button type="button" className="island-control"
-            aria-disabled={selected === movement.to} onClick={() => { if (selected !== movement.to) moveTo(selected) }}>前往此關</button>}
-          {unlocked
-            ? <Link href={href(lesson.lesson_id)} onNavigate={exitFullscreen} className="quest-stop-link">{done ? '再看一次' : active ? '開始任務' : '進入任務'}<ChevronRight className="quest-direction-icon" size={16} aria-hidden="true" /></Link>
-            : <span className="quest-lock"><LockKeyhole size={14} aria-hidden="true" />{!signedIn ? '登入後即可開始' : prerequisite ? `先完成「${prerequisite}」` : '尚未解鎖'}</span>}
+      <section className="island-card" aria-label="選取的關卡">
+        <div className="island-card-copy" aria-live="polite">
+          <span className="quest-kicker">{label}</span>
+          <h3>{lesson.title}</h3>
+          <p>{lesson.description || '進入關卡查看學習資料與任務指引。'}</p>
         </div>
-      </div>
-    </section>
+        <div className="island-card-footer">
+          <span className="quest-status">{status}</span>
+          <div className="island-card-actions">
+            {sceneReady && selected <= reachedTo && <button type="button" className="island-control"
+              aria-disabled={selected === movement.to} onClick={() => { if (selected !== movement.to) moveTo(selected) }}>前往此關</button>}
+            {unlocked
+              ? <Link href={href(lesson.lesson_id)} onNavigate={exitFullscreen} className="quest-stop-link">{done ? '再看一次' : active ? '開始任務' : '進入任務'}<ChevronRight className="quest-direction-icon" size={16} aria-hidden="true" /></Link>
+              : <span className="quest-lock"><LockKeyhole size={14} aria-hidden="true" />{lockReason}</span>}
+          </div>
+        </div>
+      </section>
+    </>}
   </div>
 }
 

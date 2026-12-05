@@ -3,13 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { Lesson } from '../../types/lesson'
+import type { IslandMarkerPreviewSource } from './IslandScene'
 
 const scene = vi.hoisted(() => ({ props: null as null | {
   selected: number
   movement: { to: number; focus: boolean }
   celebrate: number | null
   onSelect: (i: number) => void
-  onActivate: (i: number) => void
+  onActivate: (i: number, marker: HTMLButtonElement, touch: boolean) => void
+  markerPreview?: {
+    show: (i: number, marker: HTMLButtonElement, source: IslandMarkerPreviewSource) => void
+    hide: (marker: HTMLButtonElement, source: IslandMarkerPreviewSource) => void
+  }
   onMoveKey: (key: string) => void
   onCelebrate: () => void
   onReady: () => void
@@ -35,6 +40,13 @@ describe('IslandMap player', () => {
     act(() => root.render(<IslandMap template="discovery" lessons={lessons} completedLessons={['l0', 'l1']} signedIn href={id => `/x/${id}`} onUnavailable={() => {}} />))
     act(() => scene.props!.onReady())
   }
+  const expand = async () => {
+    const map = container.querySelector('.island-map')!
+    const control = container.querySelector<HTMLButtonElement>('.island-fullscreen')!
+    Object.defineProperty(map, 'requestFullscreen', { value: vi.fn().mockRejectedValue(new Error('not available')) })
+    await act(async () => { control.click() })
+    return { map, control }
+  }
 
   it('previews the selected stop with keyboard navigation and moves only when asked', () => {
     renderReady()
@@ -53,24 +65,52 @@ describe('IslandMap player', () => {
 
   it('opens the task on activation of an available marker and previews a locked one', () => {
     renderReady()
-    act(() => scene.props!.onActivate(4))
+    const marker = document.createElement('button')
+    act(() => scene.props!.onActivate(4, marker, false))
     expect(push).not.toHaveBeenCalled()
     expect(container.textContent).toContain('先完成「第 3 關」')
-    act(() => scene.props!.onActivate(0))
+    act(() => scene.props!.onActivate(0, marker, false))
     expect(push).toHaveBeenCalledExactlyOnceWith('/x/l0')
   })
 
   it('fills the viewport when fullscreen is unavailable and exits with Escape', async () => {
     renderReady()
-    const map = container.querySelector('.island-map')!
-    const control = container.querySelector<HTMLButtonElement>('.island-fullscreen')!
-    Object.defineProperty(map, 'requestFullscreen', { value: vi.fn().mockRejectedValue(new Error('not available')) })
-    await act(async () => { control.click() })
+    const { map, control } = await expand()
     expect(map.classList.contains('is-viewport-fullscreen')).toBe(true)
     expect(control.textContent).toBe('退出全螢幕')
+    expect(container.querySelector('.island-toolbar')).toBeNull()
+    expect(container.querySelector('.island-card')).toBeNull()
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
     expect(map.classList.contains('is-viewport-fullscreen')).toBe(false)
     expect(control.textContent).toBe('全螢幕')
+    expect(container.querySelector('.island-card')).not.toBeNull()
+  })
+
+  it('previews a fullscreen marker without moving the avatar or opening the lesson', async () => {
+    renderReady()
+    await expand()
+    const marker = document.createElement('button')
+    act(() => scene.props!.markerPreview!.show(4, marker, 'pointer'))
+    expect(container.querySelector('[role="tooltip"]')?.textContent).toContain('先完成「第 3 關」')
+    expect(scene.props).toMatchObject({ selected: 2, movement: { to: 2 } })
+    expect(push).not.toHaveBeenCalled()
+    act(() => scene.props!.markerPreview!.hide(marker, 'pointer'))
+    expect(container.querySelector('[role="tooltip"]')).toBeNull()
+  })
+
+  it('requires a second tap on the same unlocked fullscreen marker to enter', async () => {
+    renderReady()
+    await expand()
+    const marker = document.createElement('button')
+    const otherMarker = document.createElement('button')
+    act(() => scene.props!.onActivate(4, otherMarker, true))
+    act(() => scene.props!.onActivate(4, otherMarker, true))
+    expect(push).not.toHaveBeenCalled()
+    act(() => scene.props!.onActivate(0, marker, true))
+    expect(container.querySelector('[role="tooltip"]')?.textContent).toContain('第 0 關')
+    expect(push).not.toHaveBeenCalled()
+    act(() => scene.props!.onActivate(0, marker, true))
+    expect(push).toHaveBeenCalledExactlyOnceWith('/x/l0')
   })
 
   it('moves from the avatar target with arrow keys and returns to current progress', () => {

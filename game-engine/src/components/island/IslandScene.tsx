@@ -19,6 +19,15 @@ import { CELEBRATION_SECONDS, cheerAt, confettiAt, confettiPieces } from '../../
 
 export interface IslandSceneStop extends IslandRouteStop { label: string; ariaLabel: string }
 
+export type IslandMarkerPreviewSource = 'pointer' | 'focus'
+
+interface IslandMarkerPreview {
+  index?: number
+  tooltipId: string
+  show: (index: number, marker: HTMLButtonElement, source: IslandMarkerPreviewSource) => void
+  hide: (marker: HTMLButtonElement, source: IslandMarkerPreviewSource) => void
+}
+
 interface IslandSceneProps {
   template: GameVisualTemplate
   stops: IslandSceneStop[]
@@ -27,7 +36,8 @@ interface IslandSceneProps {
   movement: { to: number; focus: boolean }
   reachedTo: number
   onSelect: (index: number) => void
-  onActivate: (index: number) => void
+  onActivate: (index: number, marker: HTMLButtonElement, touch: boolean) => void
+  markerPreview?: IslandMarkerPreview
   onMoveKey: (key: string) => void
   /** A newly opened stop: when the player reaches it, confetti bursts and the player cheers. */
   celebrate: number | null
@@ -112,7 +122,7 @@ function Confetti({ at, colors, startedAt }: { at: IslandSpot; colors: number[];
   return <instancedMesh ref={mesh} args={[geometry, material, pieces.length]} visible={false} frustumCulled={false} />
 }
 
-function World({ template, stops, selected, movement, reachedTo, onSelect, onActivate, celebrate, onCelebrate, onReady, reduceMotion, compact }: IslandSceneProps) {
+function World({ template, stops, selected, movement, reachedTo, onSelect, onActivate, markerPreview, celebrate, onCelebrate, onReady, reduceMotion, compact }: IslandSceneProps) {
   const walkTo = movement.to
   const theme = ISLAND_THEMES[template]
   const layout = LAYOUT_FOR_TEMPLATE[template]
@@ -157,6 +167,7 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
 
   // Keyboard: the selected badge is the group's one tab stop; arrows move along the route
   const badges = useRef<(HTMLButtonElement | null)[]>([])
+  const badgePointerType = useRef('')
   const keyed = useRef(false)
   useEffect(() => {
     if (!keyed.current) return
@@ -298,11 +309,23 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
     {celebrate !== null && !reduceMotion && land.spots[celebrate] && <Confetti at={land.spots[celebrate]} colors={confettiColors} startedAt={celebratedAt} />}
     {route.labels.map((position, i) => {
       const stop = stops[i]
-      if (compact && Math.abs(i - reachedTo) > 1 && i !== selected && i !== walkTo) return null
+      if (compact && !markerPreview && Math.abs(i - reachedTo) > 1 && i !== selected && i !== walkTo) return null
       return <Html key={i} position={i === walkTo ? raisedLabels[i] : position} center zIndexRange={[30, 0]}>
         <button type="button" ref={el => { badges.current[i] = el }} tabIndex={i === selected ? 0 : -1}
           className={`island-badge is-${stop.status}${stop.final ? ' is-final' : ''}${i === selected ? ' is-selected' : ''}${arrived && i === celebrate ? ' is-unlocked' : ''}`}
-          aria-label={stop.ariaLabel} aria-pressed={i === selected} onClick={() => onActivate(i)} onKeyDown={event => onBadgeKey(event, i)}>{stop.intro ? <Flag size={14} strokeWidth={2.5} aria-hidden="true" /> : stop.label}</button>
+          aria-label={stop.ariaLabel} aria-pressed={i === selected}
+          aria-describedby={markerPreview?.index === i ? markerPreview.tooltipId : undefined}
+          onPointerEnter={event => {
+            if (event.pointerType !== 'touch' && event.buttons === 0) markerPreview?.show(i, event.currentTarget, 'pointer')
+          }}
+          onPointerLeave={event => markerPreview?.hide(event.currentTarget, 'pointer')}
+          onFocus={event => {
+            if (event.currentTarget.matches(':focus-visible')) markerPreview?.show(i, event.currentTarget, 'focus')
+          }}
+          onBlur={event => markerPreview?.hide(event.currentTarget, 'focus')}
+          onPointerDown={event => { badgePointerType.current = event.pointerType }}
+          onClick={event => onActivate(i, event.currentTarget, event.detail > 0 && badgePointerType.current === 'touch')}
+          onKeyDown={event => onBadgeKey(event, i)}>{stop.intro ? <Flag size={14} strokeWidth={2.5} aria-hidden="true" /> : stop.label}</button>
       </Html>
     })}
     {!compact && theme.glow && <EffectComposer>
