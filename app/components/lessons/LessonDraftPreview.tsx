@@ -44,7 +44,8 @@ export function LessonDraftPreview({
     Intermediate: "中級",
     Advanced: "高級",
   };
-  const hasInteractive = showInteractive && Boolean(interactiveMaterialUrl(geniallyLink));
+  const interactiveUrl = interactiveMaterialUrl(geniallyLink);
+  const hasInteractive = showInteractive && Boolean(interactiveUrl);
   const intro = role === 'intro';
   const final = role === 'final';
   const [firstTab] = lessonTabs({ intro, final, flow, interactive: hasInteractive });
@@ -90,9 +91,9 @@ export function LessonDraftPreview({
 
         <div className="rounded-xl border bg-card p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{zh ? "學生操作順序" : "Student sequence"}</p>
-          <ol className="mt-4 space-y-3">
+          <ol className={`mt-4 space-y-2${interactiveUrl ? ' min-h-[11.5rem]' : ''}`}>
             {steps.map(({ icon: Icon, text }, index, items) => (
-              <li key={text} className="flex items-center gap-3 text-sm">
+              <li key={text} className="flex min-h-10 items-center gap-3 text-sm">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="h-3.5 w-3.5" /></span>
                 <span className="flex-1">{text}</span>
                 {index < items.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />}
