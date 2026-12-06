@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { GameVisualTemplate } from '../../types/game'
 import { disposeObject } from './builder'
 
@@ -162,25 +163,68 @@ const OUTFITS: Record<GameVisualTemplate, Outfit> = {
       body.add(mesh(sphere(0.035, 8), glow(0xff7a59), -0.08, 0.9, -0.35), mesh(sphere(0.035, 8), glow(0x5ce0ff), 0.08, 0.9, -0.35))
     },
   },
+  // City explorer: a two-tone cap, a windbreaker and a compact crossbody bag.
   'city-district': {
-    top: 0x307660, bottom: 0x394c49, shoes: 0x815838, hair: 0x3f3028,
-    dress: ({ solid, mesh, box, cyl }, { body, head, armR }) => {
-      const cap = solid(0xb86c4a)
-      head.add(mesh(cyl(0.235, 0.27, 0.115, 18), cap, 0.198), mesh(cyl(0.15, 0.15, 0.022, 16), cap, 0.155, 0.225))
-      body.add(mesh(box(0.075, 0.1, 0.026), solid(0xe8c67f), -0.095, 0.83, 0.182))
-      armR.add(mesh(box(0.21, 0.28, 0.035), solid(0xbd9167), 0.03, -0.36, 0.13), mesh(box(0.17, 0.23, 0.015), solid(0xf3e6c9), 0.03, -0.36, 0.15))
+    top: 0x1688ab, bottom: 0x25435a, shoes: 0xe6f4f4, hair: 0x33292a,
+    dress: ({ solid, mesh, box, sphere, cyl }, { body, head }) => {
+      const cream = solid(0xf1f5e9)
+      const navy = solid(0x153e62)
+      const orange = solid(0xe8a43d)
+      const crown = mesh(new THREE.SphereGeometry(0.275, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), cream, 0, 0.17, 0.008)
+      crown.scale.y = 0.57
+      const peak = mesh(cyl(0.16, 0.16, 0.034, 18), navy, 0, 0.142, 0.219)
+      peak.scale.set(1.43, 1, 0.69)
+      head.add(crown, mesh(cyl(0.273, 0.275, 0.068, 18), cream, 0, 0.14, 0.008), peak)
+      head.add(mesh(box(0.075, 0.034, 0.022), orange, 0, 0.173, 0.269))
+
+      const hood = mesh(sphere(0.17, 12), navy, 0, 0.902, -0.173)
+      hood.scale.set(1.06, 0.66, 0.72)
+      const strap = mesh(box(0.042, 0.39, 0.024), navy, 0, 0.747, 0.187)
+      strap.rotation.z = 0.53
+      const bag = mesh(new RoundedBoxGeometry(0.24, 0.16, 0.105, 1, 0.029), orange, 0.082, 0.646, 0.205)
+      body.add(hood, strap, bag, mesh(box(0.145, 0.025, 0.014), navy, 0.082, 0.677, 0.262))
     },
   },
+  // Gallery researcher: a soft beret, bronze-rimmed glasses and an exhibit folio.
   'story-gallery': {
-    top: 0x995840, bottom: 0x334e4f, shoes: 0x634939, hair: 0x573828,
-    dress: ({ solid, mesh, box, sphere }, { body, head, armR }) => {
-      const frames = solid(0x4a3b2d)
-      for (const x of [-0.086, 0.086]) {
-        head.add(mesh(new THREE.TorusGeometry(0.057, 0.008, 6, 16), frames, x, -0.012, 0.263))
+    top: 0x944652, bottom: 0x314b46, shoes: 0x4b3033, hair: 0x49302a,
+    dress: ({ solid, mesh, box, sphere, cyl }, { body, head, armR }) => {
+      const rose = solid(0xb46170)
+      const ivory = solid(0xf8ebce)
+      const frames = solid(0x58382b, { metalness: 0.14 })
+      const cover = solid(0x23716a)
+      const beret = mesh(sphere(0.299), rose, -0.028, 0.225, -0.044)
+      beret.scale.set(1, 0.4, 0.96)
+      beret.rotation.z = 0.17
+      const stem = mesh(cyl(0.022, 0.026, 0.04, 8), rose, -0.055, 0.341, -0.056)
+      stem.rotation.z = 0.17
+      head.add(beret, stem)
+
+      for (const side of [-1, 1]) {
+        const rim = mesh(new THREE.TorusGeometry(0.058, 0.012, 6, 16), frames, side * 0.085, -0.014, 0.264)
+        rim.rotation.y = side * 0.28
+        const temple = mesh(box(0.021, 0.022, 0.116), frames, side * 0.151, -0.013, 0.198)
+        head.add(rim, temple)
+
+        const collar = mesh(box(0.095, 0.068, 0.026), ivory, side * 0.05, 0.898, 0.181)
+        collar.rotation.z = side * 0.55
+        body.add(collar)
       }
-      head.add(mesh(box(0.065, 0.014, 0.017), frames, 0, -0.007, 0.27), mesh(sphere(0.115), solid(0x573828), 0, 0.222, -0.14))
-      body.add(mesh(box(0.085, 0.068, 0.022), solid(0xe6c48d), -0.092, 0.82, 0.18))
-      armR.add(mesh(box(0.21, 0.23, 0.062), solid(0x386864), 0.04, -0.36, 0.1))
+      head.add(mesh(box(0.066, 0.016, 0.019), frames, 0, -0.002, 0.272))
+      body.add(mesh(box(0.033, 0.045, 0.023), solid(0xe5b46d), 0.103, 0.801, 0.181))
+
+      // Anchor the folio at the palm so the book follows the hand through the walk cycle.
+      const folio = new THREE.Group()
+      folio.position.set(0.053, -0.335, 0.056)
+      folio.rotation.set(-0.12, 0.2, -0.18)
+      folio.add(
+        mesh(box(0.178, 0.221, 0.046), ivory, 0.005),
+        mesh(new RoundedBoxGeometry(0.201, 0.247, 0.023, 1, 0.009), cover, 0, 0, 0.027),
+        mesh(new RoundedBoxGeometry(0.201, 0.247, 0.023, 1, 0.009), cover, 0, 0, -0.027),
+        mesh(box(0.03, 0.245, 0.074), cover, -0.088),
+        mesh(box(0.107, 0.027, 0.008), ivory, 0.009, 0.064, 0.041),
+      )
+      armR.add(folio)
     },
   },
 }
