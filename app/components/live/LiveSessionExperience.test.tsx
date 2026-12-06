@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import { LanguageProvider } from '@/app/contexts/LanguageContext';
 import { LectureJobsProvider } from '@/components/live/LectureJobsProvider';
 import JoinPage from '@/app/live/page';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SessionsPage from '@/app/live/sessions/page';
 import NewPage from '@/app/live/new/page';
 import PresenterPage from '@/app/live/[id]/present/page';
@@ -121,7 +122,16 @@ const response = (data: unknown, ok = true) => ({
 });
 let fetchMock: ReturnType<typeof vi.fn>;
 function mount(element: ReactNode) {
-  return render(<LanguageProvider><LectureJobsProvider>{element}</LectureJobsProvider></LanguageProvider>);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <LectureJobsProvider>{element}</LectureJobsProvider>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  );
 }
 // Optional local visual fixtures: real rendered components, synthetic data, no auth or database.
 function capture(name: string) {

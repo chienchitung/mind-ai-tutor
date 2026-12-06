@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import {
@@ -41,31 +42,43 @@ function LiveSessionsList() {
   const { toast } = useToast();
   const { language } = useLanguage();
   const { t } = useTranslation(language);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
-    'loading',
-  );
-  const [sessions, setSessions] = useState<LiveSessionSummary[]>([]);
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'active' | 'closed'>('all');
   const [deleteTarget, setDeleteTarget] = useState<LiveSessionSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setStatus('loading');
-    try {
+  const {
+    data: sessions = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery<LiveSessionSummary[]>({
+    queryKey: ['live-sessions-list'],
+    queryFn: async () => {
       const response = await fetch('/api/live-sessions', { cache: 'no-store' });
-      if (!response.ok) throw new Error();
-      setSessions(await response.json());
-      setStatus('ready');
-    } catch {
-      setStatus('error');
-    }
-  }, []);
+      if (!response.ok) throw new Error('FAILED_TO_LOAD_LIVE_SESSIONS');
+      return response.json();
+    },
+  });
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const status: 'loading' | 'ready' | 'error' = isLoading
+    ? 'loading'
+    : isError
+      ? 'error'
+      : 'ready';
+
+  const load = () => refetch();
+
+  const setSessions = (
+    updater: LiveSessionSummary[] | ((prev: LiveSessionSummary[]) => LiveSessionSummary[]),
+  ) => {
+    queryClient.setQueryData<LiveSessionSummary[]>(['live-sessions-list'], (prev) => {
+      const current = prev ?? [];
+      return typeof updater === 'function' ? updater(current) : updater;
+    });
+  };
 
   const closeSession = async (id: string, shareDeck = false) => {
     if (closingId || deleting) return;
