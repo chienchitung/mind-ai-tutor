@@ -124,7 +124,7 @@ export function QuestHome(props: QuestHomeProps) {
           <div className="quest-section-heading"><div><span className="quest-kicker">{experience.home.journeyKicker}</span><h2 id="map-title">{experience.home.journeyTitle}</h2></div><span className="quest-small-label">{template === 'orbital-lab' && <i className="quest-live-signal" aria-hidden="true" />}{!lessons.length ? '尚未設定內容' : allDone ? experience.home.completeTitle : `目前第 ${Math.max(currentIndex + 1, 1)} / ${lessons.length} ${experience.home.journeyUnit}`}</span>
             {islandReady && <div className="quest-view-toggle" role="group" aria-label="地圖顯示方式">
               <button type="button" aria-pressed={!showIsland} onClick={() => chooseView('route')}>路線圖</button>
-              <button type="button" aria-pressed={showIsland} onClick={() => chooseView('island')}>{defaultView === 'island' ? '3D 地圖' : '3D 島嶼'}</button>
+              <button type="button" aria-pressed={showIsland} onClick={() => chooseView('island')}>3D 地圖</button>
             </div>}</div>
           {!signedIn && <p className="quest-map-note">先點選「開始學習」登入，再依序進入關卡。</p>}
           {showIsland ? <IslandMap template={template} gameId={gameId} lessons={lessons} completedLessons={completedLessons} signedIn={signedIn} href={href} onUnavailable={() => { setIslandReady(false); setView('route') }} /> : <ol className="quest-path">

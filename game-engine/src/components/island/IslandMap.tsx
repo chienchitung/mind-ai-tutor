@@ -285,8 +285,9 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
   if (!selectedStop) return null
   const { lesson, done, unlocked, active, label, status, lockReason } = selectedStop
   const previewStop = fullscreen && preview ? describeStop(preview.index) : null
-  const mapName = template === 'city-district' || template === 'story-gallery' ? '3D 地圖' : '島嶼'
-  const mapTitle = mapName === '島嶼' ? '島嶼地圖' : mapName
+  // Every template calls it the same, whatever the scene shows
+  const mapName = '3D 地圖'
+  const mapTitle = mapName
 
   return <div ref={mapRef} className={`island-map${fullscreen === 'viewport' ? ' is-viewport-fullscreen' : ''}`}
     role={fullscreen === 'viewport' ? 'dialog' : undefined}
