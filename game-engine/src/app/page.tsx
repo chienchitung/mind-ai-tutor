@@ -573,7 +573,8 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
             </TabsContent>
             <TabsContent value="guest" className="space-y-4 pt-5">
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                不需要登入代碼。進度只保存在這台裝置，不會寫入學習紀錄與排行榜；換裝置或清除瀏覽器資料後會遺失。
+                <p>不需要登入代碼。進度只保存在這台裝置，換裝置或清除瀏覽器資料後會遺失；不會寫入學習紀錄與排行榜。</p>
+                <p className="mt-2">匿名的遊玩統計（關卡、花費時間、作答次數）和你與 AI 助教的對話會提供給老師參考，不含暱稱或姓名，請不要在對話中輸入個人資料。AI 助教的回答由 Google Gemini 產生。</p>
               </div>
               <div className="space-y-2">
                 <label htmlFor="guestNickname" className="text-sm font-medium text-gray-700">
