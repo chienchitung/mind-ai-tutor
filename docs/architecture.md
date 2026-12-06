@@ -69,7 +69,7 @@ flowchart LR
 - **學生身分**：
   - 學生用學號或研究編號登入，備用方式是登入碼，由 `verify_student_*_login_code` 驗證。
   - 連結身分後，學習紀錄才會寫進資料庫。
-  - 沒登入就是訪客模式，只寫入匿名的 `guest_*` 統計。
+  - 沒登入就是訪客模式，只寫入匿名的 `guest_play_stats`（遊玩統計）和 `guest_chat_messages`（AI 對話），不含暱稱或姓名；登入畫面和遊戲首頁會告知學生。
 - **進度**：
   - 存在瀏覽器 localStorage，用 `gameStorageKey()` 依「遊戲 →（班級）→ 學生」分開存放。
   - 換電腦時，用 `get_student_completed_lessons` 從資料庫補回已完成的關卡。

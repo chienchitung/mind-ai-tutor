@@ -97,7 +97,7 @@ export function QuestHome(props: QuestHomeProps) {
     {signedIn && props.isGuest && (
       <p className="quest-guest-notice" role="status">
         {props.guestName && props.guestName !== '訪客玩家' ? `嗨，${props.guestName}！` : ''}
-        訪客模式・進度僅保存在這台裝置，清除瀏覽器資料會遺失紀錄
+        訪客模式・進度僅保存在這台裝置，清除瀏覽器資料會遺失紀錄。匿名的遊玩統計和 AI 助教對話會提供給老師參考，不含姓名
       </p>
     )}
 

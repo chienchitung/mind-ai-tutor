@@ -497,7 +497,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-bold">訪客試玩</span>
                     <span className="mt-1 block text-xs font-normal leading-5 text-gray-600">
-                      不需代碼，紀錄不會交給老師
+                      不需代碼，老師只會看到匿名紀錄
                     </span>
                   </span>
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-gray-300 text-transparent group-data-[state=active]:border-blue-600 group-data-[state=active]:bg-blue-600 group-data-[state=active]:text-white">
@@ -573,7 +573,8 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
             </TabsContent>
             <TabsContent value="guest" className="space-y-4 pt-5">
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                不需要登入代碼。進度只保存在這台裝置，不會寫入學習紀錄與排行榜；換裝置或清除瀏覽器資料後會遺失。
+                <p>不需要登入代碼。進度只保存在這台裝置，換裝置或清除瀏覽器資料後會遺失；不會寫入學習紀錄與排行榜。</p>
+                <p className="mt-2">匿名的遊玩統計（關卡、花費時間、作答次數）和你與 AI 助教的對話會提供給老師參考，不含暱稱或姓名，請不要在對話中輸入個人資料。AI 助教的回答由 Google Gemini 產生。</p>
               </div>
               <div className="space-y-2">
                 <label htmlFor="guestNickname" className="text-sm font-medium text-gray-700">
