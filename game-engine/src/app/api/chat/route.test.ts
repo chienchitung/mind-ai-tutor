@@ -79,14 +79,36 @@ describe('Game AI chat guardrails', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('rate limits repeated calls by client fingerprint', async () => {
+  it('rate limits each device to 12 requests a minute', async () => {
+    const device = '33333333-3333-4333-8333-333333333333';
     const responses = [];
     for (let index = 0; index < 13; index += 1) {
-      responses.push(await POST(makeRequest(undefined, { ip: '198.51.100.42', userAgent: 'same-client' })));
+      responses.push(await POST(makeRequest({ message: '提示', deviceId: device })));
     }
     expect(responses.slice(0, 12).every(response => response.status === 200)).toBe(true);
     expect(responses[12].status).toBe(429);
+    expect(await responses[12].json()).toEqual({ error: 'RATE_LIMITED' });
     expect(generateContent).toHaveBeenCalledTimes(12);
+  });
+
+  it('lets a whole class behind one school IP and browser ask at once', async () => {
+    const responses = [];
+    for (let student = 0; student < 30; student += 1) {
+      const device = `44444444-4444-4444-8444-${String(student).padStart(12, '0')}`;
+      responses.push(await POST(makeRequest({ message: '提示', deviceId: device }, { ip: '198.51.100.7', userAgent: 'school-chromebook' })));
+    }
+    expect(responses.every(response => response.status === 200)).toBe(true);
+  });
+
+  it('caps one IP at 300 requests a minute even with rotating device ids', async () => {
+    let limited = 0;
+    for (let index = 0; index < 301; index += 1) {
+      const device = `55555555-5555-4555-8555-${String(index).padStart(12, '0')}`;
+      const response = await POST(makeRequest({ message: '提示', deviceId: device }, { ip: '198.51.100.99' }));
+      if (response.status === 429) limited += 1;
+    }
+    expect(limited).toBe(1);
+    expect(generateContent).toHaveBeenCalledTimes(300);
   });
 
   it('passes a validated request and prevents caching', async () => {

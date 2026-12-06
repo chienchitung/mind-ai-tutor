@@ -1129,7 +1129,9 @@ export default function ExcelLearningPlatform({
         ? (chatData?.response || '# 系統錯誤\n\n> 抱歉，我現在無法回應。請稍後再試。')
         : chatData?.error === 'DAILY_LIMIT'
           ? '# 今天先休息一下吧！\n\n> 你今天已經問了很多問題，AI 助教明天會繼續在這裡幫你喔！\n\n可以先跟老師或同學討論看看，或是複習一下課程內容。'
-          : '# 系統錯誤\n\n> 抱歉，我現在無法回應。請稍後再試。';
+          : chatData?.error === 'RATE_LIMITED'
+            ? '# 問得有點快喔\n\n> 先想一想剛才的回答，過一分鐘再問我吧！'
+            : '# 系統錯誤\n\n> 抱歉，我現在無法回應。請稍後再試。';
       
       // 根據是否為已連結身份的學生，決定如何處理AI回應
       if (gameId && !hasLinkedStudent(gameId)) {
