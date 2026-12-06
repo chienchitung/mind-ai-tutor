@@ -16,6 +16,7 @@ import {
   MessageSquare,
   PanelLeft,
   Radio,
+  Search,
   Timer,
   ShieldCheck,
   Users,
@@ -83,28 +84,35 @@ export function Sidebar({
         items: [{ name: t('dashboard'), href: '/dashboard', icon: LayoutDashboard }],
       },
       {
-        label: language === 'zh-TW' ? '教學管理' : 'Teaching',
+        label: language === 'zh-TW' ? '備課內容' : 'Content',
         items: [
-          { name: t('students'), href: '/students', icon: Users },
-          { name: language === 'zh-TW' ? '班級管理' : 'Classes', href: '/classrooms', icon: GraduationCap },
           { name: t('lessons'), href: '/lessons', icon: BookOpen },
           { name: t('digital_games'), href: '/digital-games', icon: Gamepad2 },
           { name: t('ai_quiz'), href: '/ai-quiz', icon: Wand2 },
+        ],
+      },
+      {
+        label: language === 'zh-TW' ? '課堂執行' : 'Live Class',
+        items: [
           { name: t('live_session'), href: '/live/sessions', icon: Radio },
           { name: t('classroom_tools'), href: '/classroom-tools', icon: Timer },
         ],
       },
       {
-        label: language === 'zh-TW' ? '互動溝通' : 'Engagement',
+        label: language === 'zh-TW' ? '班級與學生' : 'Roster',
         items: [
-          { name: t('activities'), href: '/activities', icon: Bell },
-          { name: t('feedback'), href: '/feedback', icon: MessageSquare },
-          { name: t('events'), href: '/events', icon: Calendar },
+          { name: language === 'zh-TW' ? '班級管理' : 'Classes', href: '/classrooms', icon: GraduationCap },
+          { name: t('students'), href: '/students', icon: Users },
         ],
       },
       {
-        label: language === 'zh-TW' ? '數據分析' : 'Insights',
-        items: [{ name: t('reports'), href: '/reports', icon: BarChart3 }],
+        label: language === 'zh-TW' ? '成效與互動' : 'Insights',
+        items: [
+          { name: t('reports'), href: '/reports', icon: BarChart3 },
+          { name: t('feedback'), href: '/feedback', icon: MessageSquare },
+          { name: t('activities'), href: '/activities', icon: Bell },
+          { name: t('events'), href: '/events', icon: Calendar },
+        ],
       },
     ];
 
@@ -121,6 +129,11 @@ export function Sidebar({
 
     return groups;
   }, [isAdmin, language, t]);
+
+  const openCommandMenu = () => {
+    onOpenChange?.(false);
+    window.dispatchEvent(new CustomEvent('mindai:open-command-menu'));
+  };
 
   const handleCollapse = () => {
     const next = !isCollapsed;
@@ -172,8 +185,34 @@ export function Sidebar({
           </Button>
         </div>
 
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={openCommandMenu}
+            title={language === 'zh-TW' ? '快速搜尋與跳轉 (⌘K)' : 'Quick search (⌘K)'}
+            className={cn(
+              'flex h-9 w-full items-center rounded-xl border border-border/80 bg-muted/40 px-3 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+              isCollapsed ? 'justify-center px-0' : 'justify-between',
+            )}
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              {!isCollapsed && (
+                <span className="truncate">
+                  {language === 'zh-TW' ? '快速跳轉…' : 'Quick jump…'}
+                </span>
+              )}
+            </span>
+            {!isCollapsed && (
+              <kbd className="rounded border border-border/80 bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                ⌘K
+              </kbd>
+            )}
+          </button>
+        </div>
+
         <ScrollArea className="flex-1">
-          <nav className="space-y-5 p-3 py-4">
+          <nav className="space-y-4 p-3 py-3">
             {navigation.map((group, groupIndex) => (
               <div key={group.label || groupIndex}>
                 {group.label && !isCollapsed && (

@@ -85,16 +85,10 @@ export default function ReportsPage() {
   const [selectedGame, setSelectedGame] = useState<string>(ALL_GAMES);
   const [dateRange, setDateRange] = useState<DateRange>('all');
   const [selectedClassroom, setSelectedClassroom] = useState<string>(ALL_CLASSROOMS);
-  const [learningRecords, setLearningRecords] = useState<LearningRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [recordsError, setRecordsError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   // Set when printing starts rather than at render, so server and client
   // render the same markup (a render-time timestamp breaks hydration).
   const [printedAt, setPrintedAt] = useState('');
-  const [questionCounts, setQuestionCounts] = useState<QuestionCount[]>([]);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatError, setChatError] = useState(false);
   const { language } = useLanguage();
   const { t } = useTranslation(language);
 
@@ -225,79 +219,59 @@ export default function ReportsPage() {
     return () => window.removeEventListener('beforeprint', stamp);
   }, [language]);
 
-  // Fetch learning records when student is selected
-  useEffect(() => {
-    if (!selectedStudent) {
-      setLearningRecords([]);
-      setQuestionCounts([]);
-      setChatMessages([]);
-      return;
-    }
+  const {
+    data: studentRecordsData,
+    isLoading: loading,
+    isError: recordsError,
+  } = useQuery({
+    queryKey: ['report-student-records', selectedStudent, reloadKey],
+    enabled: Boolean(selectedStudent),
+    queryFn: async () => {
+      const { supabase } = await import('../../lib/supabase');
+      const supabaseClient = supabase();
 
-    // Switching students quickly can let an older request resolve after a
-    // newer one and overwrite it with the wrong student's data.
-    let cancelled = false;
+      // Records, question counts and the AI tutor transcript load in
+      // parallel. The transcript fails on its own: a chat error shouldn't
+      // hide the student's learning records.
+      const [
+        { data: recordsData, error: recordsErr },
+        { data: questionData, error: questionErr },
+        { data: chatData, error: chatLoadError },
+      ] = await Promise.all([
+        supabaseClient.from('learning_records_view').select('*').eq('student_id', selectedStudent!),
+        supabaseClient.from('question_counts').select('*').eq('student_id', selectedStudent!),
+        supabaseClient
+          .from('chat_messages')
+          .select('id, learning_record_id, lesson_id, message_content, is_user, timestamp, game_id')
+          .eq('student_id', selectedStudent!)
+          .order('timestamp', { ascending: true })
+          .limit(1000),
+      ]);
 
-    const fetchLearningRecords = async () => {
-      setLoading(true);
-      setRecordsError(false);
-      // Clear the previous student's data so it isn't shown under the newly
-      // selected name while this request is in flight.
-      setLearningRecords([]);
-      setQuestionCounts([]);
-      setChatMessages([]);
-      setChatError(false);
-      try {
-        // 動態導入 supabase 函數
-        const { supabase } = await import('../../lib/supabase');
-        const supabaseClient = supabase();
+      if (recordsErr) throw recordsErr;
+      if (questionErr) throw questionErr;
+      if (chatLoadError) console.error('Error fetching chat messages:', chatLoadError);
 
-        // Records, question counts and the AI tutor transcript load in
-        // parallel. The transcript fails on its own: a chat error shouldn't
-        // hide the student's learning records.
-        const [
-          { data: recordsData, error: recordsError },
-          { data: questionData, error: questionError },
-          { data: chatData, error: chatLoadError },
-        ] = await Promise.all([
-          supabaseClient.from('learning_records_view').select('*').eq('student_id', selectedStudent),
-          supabaseClient.from('question_counts').select('*').eq('student_id', selectedStudent),
-          supabaseClient
-            .from('chat_messages')
-            .select('id, learning_record_id, lesson_id, message_content, is_user, timestamp, game_id')
-            .eq('student_id', selectedStudent)
-            .order('timestamp', { ascending: true })
-            .limit(1000),
-        ]);
+      const processedRecords: LearningRecord[] = (recordsData || []).map((record) => ({
+        ...record,
+        started_at: record.started_at_taipei || record.started_at || record.start_time,
+        completed_at: record.completed_at_taipei || record.completed_at || record.end_time,
+        time_spent_seconds: record.time_spent_seconds || record.duration || 0,
+      }));
 
-        if (recordsError) throw recordsError;
-        if (questionError) throw questionError;
-        if (cancelled) return;
-        if (chatLoadError) console.error('Error fetching chat messages:', chatLoadError);
+      return {
+        learningRecords: processedRecords,
+        questionCounts: (questionData || []) as QuestionCount[],
+        chatMessages: (chatLoadError ? [] : (chatData || [])) as ChatMessage[],
+        chatError: Boolean(chatLoadError),
+      };
+    },
+  });
 
-        // Process records
-        const processedRecords = (recordsData || []).map(record => ({
-          ...record,
-          started_at: record.started_at_taipei || record.started_at || record.start_time,
-          completed_at: record.completed_at_taipei || record.completed_at || record.end_time,
-          time_spent_seconds: record.time_spent_seconds || record.duration || 0
-        }));
-
-        setLearningRecords(processedRecords);
-        setQuestionCounts(questionData || []);
-        setChatMessages(chatLoadError ? [] : (chatData || []));
-        setChatError(Boolean(chatLoadError));
-      } catch (error) {
-        console.error('Error in fetchLearningRecords:', error);
-        if (!cancelled) setRecordsError(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    fetchLearningRecords();
-    return () => { cancelled = true; };
-  }, [selectedStudent, reloadKey]);
+  const learningRecords = useMemo(() => studentRecordsData?.learningRecords ?? [], [studentRecordsData]);
+  const questionCounts = useMemo(() => studentRecordsData?.questionCounts ?? [], [studentRecordsData]);
+  const chatMessages = useMemo(() => studentRecordsData?.chatMessages ?? [], [studentRecordsData]);
+  const chatError = studentRecordsData?.chatError ?? false;
 
   // Which digital game a record's game_id resolves to, keyed by id.
   const gameTitleById = useMemo(() => {

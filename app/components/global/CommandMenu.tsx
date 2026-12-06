@@ -13,18 +13,20 @@ import {
 } from "@/components/ui/command";
 import {
   Calculator,
-  FileSpreadsheet,
   BarChart3,
   Settings,
   Home,
   BookOpen,
   Gamepad2,
+  GraduationCap,
+  Radio,
   Users,
   Calendar,
   Bell,
   MessageSquare,
   Timer,
-  Wand2
+  Wand2,
+  UserPlus,
 } from "lucide-react";
 import { useLanguage } from "@/app/contexts/LanguageContext";
 import { useTranslation } from "@/lib/translations";
@@ -75,43 +77,37 @@ export function CommandMenu() {
     if (confirmAppNavigation()) command();
   }, []);
 
-  // Navigation items
+  // Navigation items aligned with the workflow-grouped sidebar
   const navItems: NavItem[] = [
     {
       icon: Home,
       name: t('dashboard'),
       path: "/dashboard",
-      keywords: "home main dashboard overview analytics charts",
-    },
-    {
-      icon: Users,
-      name: t('students'),
-      path: "/students",
-      keywords: "learners pupils education users",
-    },
-    {
-      icon: Bell,
-      name: t('activities'),
-      path: "/activities",
-      keywords: "activities notifications alerts feed updates",
+      keywords: "home main dashboard overview analytics charts 儀表板 首頁",
     },
     {
       icon: BookOpen,
       name: t('lessons'),
       path: "/lessons",
-      keywords: "courses curriculum teaching learning excel genially",
+      keywords: "courses curriculum teaching learning excel genially 課程 教材",
     },
     {
       icon: Gamepad2,
       name: t('digital_games'),
       path: "/digital-games",
-      keywords: "games interactive learning education digital",
+      keywords: "games interactive learning education digital 數位遊戲 遊戲",
     },
     {
       icon: Wand2,
       name: t('ai_quiz'),
       path: "/ai-quiz",
-      keywords: "quiz questions assessment test ai artificial intelligence gemini",
+      keywords: "quiz questions assessment test ai artificial intelligence gemini 出題 測驗",
+    },
+    {
+      icon: Radio,
+      name: t('live_session'),
+      path: "/live/sessions",
+      keywords: "live classroom poll qa presentation 即時課堂 投票 提問 簡報",
     },
     {
       icon: Timer,
@@ -120,28 +116,46 @@ export function CommandMenu() {
       keywords: "timer countdown clock group team random draw order presentation 計時 抽籤 分組",
     },
     {
-      icon: MessageSquare,
-      name: t('feedback'),
-      path: "/feedback",
-      keywords: "comments reviews assessment evaluation",
+      icon: GraduationCap,
+      name: language === 'zh-TW' ? '班級管理' : 'Classes',
+      path: "/classrooms",
+      keywords: "classes classrooms cohorts roster assignments 班級 分班 派發",
     },
     {
-      icon: Calendar,
-      name: t('events'),
-      path: "/events",
-      keywords: "events activities calendar schedule",
+      icon: Users,
+      name: t('students'),
+      path: "/students",
+      keywords: "learners pupils education users 學生 名冊",
     },
     {
       icon: BarChart3,
       name: t('reports'),
       path: "/reports",
-      keywords: "statistics data charts metrics progress insights reporting",
+      keywords: "statistics data charts metrics progress insights reporting 報表 分析",
+    },
+    {
+      icon: MessageSquare,
+      name: t('feedback'),
+      path: "/feedback",
+      keywords: "comments reviews assessment evaluation 回饋 評論",
+    },
+    {
+      icon: Bell,
+      name: t('activities'),
+      path: "/activities",
+      keywords: "activities notifications alerts feed updates 活動 通知",
+    },
+    {
+      icon: Calendar,
+      name: t('events'),
+      path: "/events",
+      keywords: "events activities calendar schedule 行事曆 事件",
     },
     {
       icon: Settings,
       name: t('settings'),
       path: "/settings",
-      keywords: "preferences appearance configuration theme language font",
+      keywords: "preferences appearance configuration theme language font 設定",
     },
   ];
 
@@ -171,6 +185,20 @@ export function CommandMenu() {
         <CommandSeparator />
 
         <CommandGroup heading={t('quick_actions')}>
+          <CommandItem
+            value="start live session 開啟即時課堂"
+            onSelect={() => runCommand(() => router.push("/live/new"))}
+          >
+            <Radio className="mr-2 h-4 w-4" />
+            <span>{language === 'zh-TW' ? '開啟新的即時課堂' : 'Start a new live session'}</span>
+          </CommandItem>
+          <CommandItem
+            value="add student 新增學生"
+            onSelect={() => runCommand(() => router.push("/students/new"))}
+          >
+            <UserPlus className="mr-2 h-4 w-4" />
+            <span>{language === 'zh-TW' ? '新增學生' : 'Add a new student'}</span>
+          </CommandItem>
           <CommandItem
             onSelect={() => runCommand(() => window.open("https://www.genial.ly", "_blank"))}
           >
