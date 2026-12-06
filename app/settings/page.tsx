@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -21,6 +22,7 @@ import type { User as AuthUser } from '@supabase/supabase-js';
 const VALID_TABS = new Set(['profile', 'account', 'team', 'billing']);
 
 export default function SettingsPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState('profile');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -323,7 +325,7 @@ export default function SettingsPage() {
                       : t('full_access_description')}
                   </p>
                 </div>
-                <Button variant="outline" onClick={() => window.location.href = '/subscription'}>
+                <Button variant="outline" onClick={() => router.push('/subscription')}>
                   {t('upgrade')}
                 </Button>
               </div>

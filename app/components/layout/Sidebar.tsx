@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import {
   BarChart3,
-  Bell,
   BookOpen,
   Calendar,
   ChevronLeft,
@@ -107,7 +106,6 @@ export function Sidebar({
         label: language === 'zh-TW' ? '成效與互動' : 'Insights',
         items: [
           { name: t('reports'), href: '/reports', icon: BarChart3 },
-          { name: t('activities'), href: '/activities', icon: Bell },
           { name: t('events'), href: '/events', icon: Calendar },
         ],
       },

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, CreditCard, Globe, LogOut, Settings } from 'lucide-react';
+import { ChevronRight, Globe, LogOut, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
@@ -170,10 +170,6 @@ export function AccountMenu({ user, variant, className }: AccountMenuProps) {
           <DropdownMenuItem onClick={() => { if (confirmAppNavigation()) router.push('/settings'); }}>
             <Settings className="mr-2 h-4 w-4" />
             {t('settings')}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => { if (confirmAppNavigation()) router.push('/subscription'); }}>
-            <CreditCard className="mr-2 h-4 w-4" />
-            {t('subscription')}
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

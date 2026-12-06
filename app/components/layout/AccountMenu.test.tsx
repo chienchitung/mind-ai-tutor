@@ -82,13 +82,13 @@ describe('AccountMenu', () => {
     expect(screen.getByText('使用者')).toBeTruthy();
   });
 
-  it('opens the dropdown with settings, subscription and log-out entries', async () => {
+  it('opens the dropdown with settings, language and log-out entries', async () => {
     renderMenu('row');
     fireEvent.pointerDown(screen.getByRole('button', { name: /王老師/ }));
-    expect(await screen.findByText('訂閱')).toBeTruthy();
-    expect(screen.getByText('設定')).toBeTruthy();
+    expect(await screen.findByText('設定')).toBeTruthy();
     expect(screen.getByText('登出')).toBeTruthy();
     expect(screen.getByText('語言')).toBeTruthy();
+    expect(screen.queryByText('訂閱')).toBeNull();
   });
 
   it('shows settings for the "icon" variant too (mobile topbar) - it no longer has its own separate icon there', async () => {
@@ -102,13 +102,6 @@ describe('AccountMenu', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: /王老師/ }));
     expect(await screen.findByRole('menuitemradio', { name: 'English' })).toBeTruthy();
     expect(screen.getByRole('menuitemradio', { name: '繁體中文' })).toBeTruthy();
-  });
-
-  it('navigates to /subscription when that item is clicked', async () => {
-    renderMenu('row');
-    fireEvent.pointerDown(screen.getByRole('button', { name: /王老師/ }));
-    fireEvent.click(await screen.findByText('訂閱'));
-    expect(mocks.push).toHaveBeenCalledWith('/subscription');
   });
 
   it('signs out and shows a confirmation toast', async () => {
@@ -149,7 +142,7 @@ describe('AccountMenu', () => {
   it('does not show a balance section when the RPC has no data yet (e.g. not authenticated)', async () => {
     renderMenu('row', null);
     fireEvent.pointerDown(screen.getByRole('button', { name: /使用者/ }));
-    await screen.findByText('訂閱');
+    await screen.findByText('設定');
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(screen.queryByText(/\/1000/)).toBeNull();
   });
