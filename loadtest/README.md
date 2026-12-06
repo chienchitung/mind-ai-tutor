@@ -49,3 +49,40 @@ node loadtest/class-simulation.mjs --game <id> --students 100 --think 2000-8000 
 | 100 人 1 分鐘內陸續進來、每步想 2–8 秒 | 0 / 1700 | 0.55s | 0.29s | 0.12s |
 
 資料庫端：`get_public_game_manifest` 平均執行 8ms、`check_lesson_answer` 0.5ms（`pg_stat_statements`），延遲幾乎都在網路與傳輸。
+
+## AI 助教與寫入：`class-ai-and-writes.mjs`
+
+模擬訪客學生在同一關裡向 AI 助教提問、完成關卡。流程和關卡頁的訪客模式相同：
+1. 存學生訊息（`guest_chat_messages`）。
+2. 呼叫 `/games/api/chat`（Gemini，帶關卡內容）。
+3. 存 AI 回覆。
+4. 判斷一次答案，再存一筆完成紀錄（`guest_play_stats`）。
+
+**這支會寫入正式資料庫，也會產生 Gemini 費用**，所以必須加上 `--confirm-writes`。加上 `--no-ai` 就只測寫入，不呼叫 Gemini。
+
+```bash
+# 50 人在 1 分鐘內陸續進來，每人問 3 題
+node loadtest/class-ai-and-writes.mjs --game <id> --students 50 --questions 3 --spread 60000 --confirm-writes
+# 只測寫入：200 人同時，不呼叫 AI
+node loadtest/class-ai-and-writes.mjs --game <id> --students 200 --questions 3 --no-ai --confirm-writes
+```
+
+每筆測試資料都有標記。測完在 SQL Editor 執行以下指令刪除：
+
+```sql
+delete from public.guest_chat_messages where message_content like '[loadtest]%';
+delete from public.guest_play_stats where started_at = '2000-01-01T00:00:00Z' and answer_attempts = 4242;
+```
+
+AI 測試也會在 `game_chat_device_usage` 為每個虛擬學生留下一列當天的提問計數。這些是隨機裝置代號，不影響真的學生，隔天就不再使用；要刪的話，依測試時間刪掉那幾列即可。
+
+## 2026-12-06 結果：AI 助教（50 人，每人 3 題，1 分鐘內陸續進來）
+
+| 請求 | 次數 | 失敗 | p50 | p95 | 最慢 |
+| --- | --- | --- | --- | --- | --- |
+| AI 助教回覆 | 150 | 0 | 9.9s | 11.7s | 13.9s |
+| 判斷答案 | 50 | 0 | 0.27s | 0.30s | 0.78s |
+
+- 沒有任何請求被限流，Gemini 也沒有回報額度不足。
+- 只有 1 個人提問時，回覆也要約 14 秒，所以慢的是模型本身，不是同時人數。
+- 這次測試發現訪客的寫入全部被權限規則擋下，由 `20261206090000_guest_writes_check_active_game.sql` 修正。寫入的壓力測試要等這個 migration 套用後再跑。
