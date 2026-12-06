@@ -16,8 +16,14 @@ export const maxDuration = 60;
 const MAX_BODY_BYTES = 3_000_000;
 const MAX_IMAGE_CHARS = 2_800_000;
 const WINDOW_MS = 60_000;
-const REQUESTS_PER_WINDOW = 12;
-const rateWindows = new Map<string, { startedAt: number; count: number }>();
+// A class shares one school IP and usually the same browser, so the burst
+// limit is per device (12/min, the old per-client figure) with a much higher
+// per-IP ceiling (~a class asking at once) so rotating device ids from one
+// address is still bounded.
+const REQUESTS_PER_DEVICE = 12;
+const REQUESTS_PER_IP = 300;
+const deviceWindows = new Map<string, { startedAt: number; count: number }>();
+const ipWindows = new Map<string, { startedAt: number; count: number }>();
 const fail = (error: string, status: number) => NextResponse.json(
   { error },
   { status, headers: { 'Cache-Control': 'private, no-store' } },
@@ -38,25 +44,29 @@ function validOrigin(request: Request): boolean {
   return origins.includes(origin);
 }
 
-function withinRateLimit(request: Request): boolean {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  const key = createHash('sha256')
-    .update(`${forwarded || 'unknown'}|${request.headers.get('user-agent') || 'unknown'}`)
-    .digest('hex');
+function withinWindow(windows: Map<string, { startedAt: number; count: number }>, key: string, limit: number): boolean {
   const now = Date.now();
-  const current = rateWindows.get(key);
+  const current = windows.get(key);
   if (!current || now - current.startedAt >= WINDOW_MS) {
-    rateWindows.set(key, { startedAt: now, count: 1 });
-    if (rateWindows.size > 5_000) {
-      rateWindows.forEach((window, candidate) => {
-        if (now - window.startedAt >= WINDOW_MS) rateWindows.delete(candidate);
+    windows.set(key, { startedAt: now, count: 1 });
+    if (windows.size > 5_000) {
+      windows.forEach((window, candidate) => {
+        if (now - window.startedAt >= WINDOW_MS) windows.delete(candidate);
       });
     }
     return true;
   }
   current.count += 1;
-  return current.count <= REQUESTS_PER_WINDOW;
+  return current.count <= limit;
 }
+
+function withinIpLimit(request: Request): boolean {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  const key = createHash('sha256').update(forwarded || 'unknown').digest('hex');
+  return withinWindow(ipWindows, key, REQUESTS_PER_IP);
+}
+
+const withinDeviceLimit = (deviceId: string) => withinWindow(deviceWindows, deviceId.toLowerCase(), REQUESTS_PER_DEVICE);
 
 async function readBoundedJson(request: Request): Promise<unknown> {
   const declared = Number(request.headers.get('content-length') || 0);
@@ -159,10 +169,11 @@ export async function POST(request: Request) {
   try {
     if (!validOrigin(request)) return fail('FORBIDDEN', 403);
     if (!process.env.GEMINI_API_KEY) return fail('AI_NOT_CONFIGURED', 503);
-    if (!withinRateLimit(request)) return fail('RATE_LIMITED', 429);
+    if (!withinIpLimit(request)) return fail('RATE_LIMITED', 429);
     const payload = parsePayload(await readBoundedJson(request));
     if (!payload) return fail('INVALID_INPUT', 400);
-    // Durable, cross-instance daily cap - the in-memory IP+UA limit above
+    if (!withinDeviceLimit(payload.deviceId)) return fail('RATE_LIMITED', 429);
+    // Durable, cross-instance daily cap - the in-memory burst limits above
     // only guards against a fast burst and resets on every deploy/restart.
     // Skipped entirely for an admin testing/demoing here logged into the
     // main app in the same browser - see isAdminRequest.
