@@ -83,11 +83,12 @@
 src/
 ├── app/
 │   ├── [gameId]/            # 遊戲首頁與關卡（共用 app/page.tsx、app/lessons/[id]/page.tsx）
-│   ├── lessons/[id]/        # 關卡頁本體（也是舊版入口）
+│   ├── lessons/[id]/        # 關卡頁本體（也是舊版入口）：狀態、作答、AI 對話的傳送與儲存
 │   ├── api/chat/            # AI 助教 API
 │   └── visual-qa/           # CI 截圖用的示範頁
 ├── components/
 │   ├── island/              # 3D 島嶼（React Three Fiber）
+│   ├── lesson/              # 關卡頁的畫面：課程內容、AI 助教面板與訊息、完成獎勵視窗、Markdown 樣式
 │   ├── QuestHome.tsx        # 首頁版面
 │   └── LessonChallenge.tsx  # 作答區
 ├── lib/
@@ -96,6 +97,7 @@ src/
 │   ├── progress.ts          # 進度、星星、等級，跨電腦補回進度
 │   ├── game-storage.ts      # localStorage key 與班級切換
 │   ├── chat-log.ts          # AI 對話即時儲存
+│   ├── lesson-format.ts     # 題目與解析的文字整理、AI 助教回覆的錯誤訊息
 │   └── island/              # 島嶼排版、角色移動、鍵盤操作、解鎖慶祝
 └── types/
 ```
