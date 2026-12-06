@@ -200,7 +200,7 @@ describe('IslandMap controls hint', () => {
     act(() => root.unmount()); root = createRoot(container)
     render()
     expect(container.querySelector('.island-hint')).toBeNull()
-    act(() => button('島嶼操作說明')!.click())
+    act(() => button('3D 地圖操作說明')!.click())
     expect(container.querySelector('.island-hint')).not.toBeNull()
   })
 })

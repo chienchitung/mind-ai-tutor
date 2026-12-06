@@ -33,7 +33,7 @@ describe('QuestHome island view', () => {
     render(5)
     expect(container.querySelector('.quest-path')).not.toBeNull()
     expect(button('路線圖')?.getAttribute('aria-pressed')).toBe('true')
-    act(() => button('3D 島嶼')!.click())
+    act(() => button('3D 地圖')!.click())
     expect(container.querySelector('[data-testid="island-map"]')?.textContent).toBe('5 stops')
     expect(container.querySelector('.quest-path')).toBeNull()
     expect(window.localStorage.getItem('quest-map-view:game-1')).toBe('island')
@@ -46,9 +46,9 @@ describe('QuestHome island view', () => {
   it('offers no island when the browser has no WebGL or the game is longer than the island', () => {
     island.webgl = false
     render(5)
-    expect(button('3D 島嶼')).toBeUndefined()
+    expect(button('3D 地圖')).toBeUndefined()
     island.webgl = true
     render(18)
-    expect(button('3D 島嶼')).toBeUndefined()
+    expect(button('3D 地圖')).toBeUndefined()
   })
 })
