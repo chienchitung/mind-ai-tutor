@@ -161,4 +161,12 @@ describe('AccountMenu', () => {
     expect(await screen.findByText('無限')).toBeTruthy();
     expect(screen.queryByText(/\//)).toBeNull();
   });
+
+  it('navigates to Settings Plan & Usage tab when clicking the AI points row', async () => {
+    renderMenu('row');
+    fireEvent.pointerDown(screen.getByRole('button', { name: /王老師/ }));
+    fireEvent.click(await screen.findByText('730/1000'));
+    expect(mocks.push).toHaveBeenCalledWith('/settings?tab=billing');
+    expect(screen.queryByText('AI 點數明細')).toBeNull();
+  });
 });
