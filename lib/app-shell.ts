@@ -6,7 +6,6 @@ const APP_SHELL_ROUTES = [
   '/digital-games',
   '/ai-quiz',
   '/events',
-  '/feedback',
   '/activities',
   '/reports',
   '/settings',

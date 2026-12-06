@@ -109,7 +109,6 @@ export function Sidebar({
         label: language === 'zh-TW' ? '成效與互動' : 'Insights',
         items: [
           { name: t('reports'), href: '/reports', icon: BarChart3 },
-          { name: t('feedback'), href: '/feedback', icon: MessageSquare },
           { name: t('activities'), href: '/activities', icon: Bell },
           { name: t('events'), href: '/events', icon: Calendar },
         ],

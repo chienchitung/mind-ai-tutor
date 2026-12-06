@@ -111,7 +111,7 @@ function DashboardContent() {
       const { supabase } = await import('../../lib/supabase');
       const supabaseClient = supabase();
 
-      const [lessonsRes, eventsRes, feedbackRes] = await Promise.all([
+      const [lessonsRes, eventsRes] = await Promise.all([
         supabaseClient
           .from('lessons')
           .select('id, title, updated_at')
@@ -120,11 +120,6 @@ function DashboardContent() {
         supabaseClient
           .from('events')
           .select('id, title, created_at')
-          .order('created_at', { ascending: false })
-          .limit(5),
-        supabaseClient
-          .from('feedback')
-          .select('id, student_name, created_at')
           .order('created_at', { ascending: false })
           .limit(5),
       ]);
@@ -153,19 +148,6 @@ function DashboardContent() {
             title: t('new_event_text', { title: event.title }),
             timestamp: event.created_at,
             source: 'events' as const,
-          }))
-        );
-      }
-
-      if (feedbackRes.error) {
-        console.error('Error fetching feedback:', feedbackRes.error);
-      } else if (feedbackRes.data) {
-        allActivities.push(
-          ...feedbackRes.data.map((feedback: any) => ({
-            id: `feedback-${feedback.id}`,
-            title: t('new_feedback_from', { name: feedback.student_name }),
-            timestamp: feedback.created_at,
-            source: 'feedback' as const,
           }))
         );
       }

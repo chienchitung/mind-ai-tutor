@@ -63,7 +63,6 @@ describe('authenticated-only pages redirect anonymous visitors to login', () => 
     '/digital-games',
     '/ai-quiz',
     '/events',
-    '/feedback',
     '/activities',
     '/reports',
     '/settings',

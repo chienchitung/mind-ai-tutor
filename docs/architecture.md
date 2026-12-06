@@ -47,7 +47,7 @@ flowchart LR
 
 ## 主站
 
-- **頁面**（`app/`）：`dashboard`、`students`、`classrooms`、`lessons`、`digital-games`、`ai-quiz`、`events`、`feedback`、`activities`、`reports`、`live`、`classroom-tools`、`settings`、`profile`、`subscription`、`admin`。
+- **頁面**（`app/`）：`dashboard`、`students`、`classrooms`、`lessons`、`digital-games`、`ai-quiz`、`events`、`activities`、`reports`、`live`、`classroom-tools`、`settings`、`profile`、`subscription`、`admin`。
 - **登入守門**：`proxy.ts` 的 `PROTECTED_PATHS` 列出需要登入的頁面，沒登入會被導到登入頁。清單以外的頁面刻意開放給匿名使用者，例如 `/live/[code]` 加入頁、`/quiz/[id]` 公開測驗。新增需要登入的頁面時，要同時加進這份清單和 `config.matcher`。
 - **API**（`app/api/`）：
   - `gemini/*`：出題、練習題、學習分析，會在伺服器端驗證登入並扣 AI 點數（`claim_teacher_ai_generation`、`deduct_ai_points`）。
@@ -55,7 +55,6 @@ flowchart LR
   - `live-sessions/*`、`live-decks`、`live-recordings/*`：老師端課堂操作。`live/[code]/*` 是學生端：加入、投票、提問、反應。
   - `quizzes/*`（老師）、`public/quizzes/*`（學生作答）。
   - `team/invite`：邀請成員，用 service role key 寄 Supabase 邀請信。
-  - `webhooks/systeme/[token]`：Systeme.io 課程事件，用 service role key 寫入。
 - **共用邏輯**：`lib/`，例如 Supabase client、Gemini、翻譯字串（`lib/translations.ts`，繁中／英文）、匯出、即時課堂相關。
 
 ## game-engine（數位遊戲）
