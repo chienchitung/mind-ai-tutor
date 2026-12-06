@@ -75,7 +75,9 @@ async function page(kind, path) {
   if (!withAssets || !body) return
   // A first visit downloads the page's scripts and stylesheets (a browser with a warm cache skips them)
   const html = body.toString('utf8')
-  const assets = [...new Set([...html.matchAll(/(?:src|href)="(\/games\/_next\/static\/[^"]+\.(?:js|css))"/g)].map(m => m[1]))]
+  // Keep any query string Next.js appends (e.g. ?dpl=<deployment>); HTML escapes its & as &amp;
+  const assets = [...new Set([...html.matchAll(/(?:src|href)="(\/games\/_next\/static\/[^"?]+\.(?:js|css)(?:\?[^"]*)?)"/g)]
+    .map(m => m[1].replace(/&amp;/g, '&')))]
   await Promise.all(assets.map(asset => timed('static asset', `${site}${asset}`)))
 }
 
