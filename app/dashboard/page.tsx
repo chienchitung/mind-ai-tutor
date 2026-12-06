@@ -205,11 +205,16 @@ function DashboardContent() {
             <Button variant="outline" onClick={() => setShowTour(true)}>
               {t('take_tour')}
             </Button>
+            <Button variant="outline" asChild>
+              <Link href="/live/new">
+                {language === 'zh-TW' ? '開啟即時課堂' : 'Start live session'}
+              </Link>
+            </Button>
             <Button asChild>
-            <Link href="/lessons">
-              {t('get_started')}
-              <ArrowUpRight className="ml-2 h-4 w-4" />
-            </Link>
+              <Link href="/lessons">
+                {t('get_started')}
+                <ArrowUpRight className="ml-2 h-4 w-4" />
+              </Link>
             </Button>
           </>
         }
