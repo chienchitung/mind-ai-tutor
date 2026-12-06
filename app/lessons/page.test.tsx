@@ -122,7 +122,7 @@ describe("lesson editor experience", () => {
     mocks.select.mockResolvedValue({ data: [], error: null });
     renderLessonsPage();
     fireEvent.click(await screen.findByRole("button", { name: "建立課程" }));
-    expect(screen.getByText("進階設定").closest("details")?.open).toBe(false);
+    expect((await screen.findByText("進階設定")).closest("details")?.open).toBe(false);
     fireEvent.change(screen.getByLabelText("標題"), { target: { value: "開放時段" } });
     fireEvent.change(screen.getByLabelText("教材 Markdown"), { target: { value: "# 圖書館個案\n\n比較早上與午休的借閱需求。" } });
     fireEvent.change(screen.getByLabelText("挑戰題型"), { target: { value: "discussion" } });
