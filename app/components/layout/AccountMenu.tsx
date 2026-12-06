@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, CreditCard, Globe, LogOut, ReceiptText, Settings } from 'lucide-react';
+import { ChevronRight, CreditCard, Globe, LogOut, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
@@ -143,10 +143,16 @@ export function AccountMenu({ user, variant, className }: AccountMenuProps) {
         <DropdownMenuSeparator />
         {points && (
           <>
-            <div className="px-2 py-1.5">
+            <DropdownMenuItem
+              className="block cursor-pointer px-2 py-2"
+              onClick={() => { if (confirmAppNavigation()) router.push('/settings?tab=billing'); }}
+            >
               <div className={points.unlimited ? 'flex items-center justify-between text-xs' : 'mb-1.5 flex items-center justify-between text-xs'}>
                 <span className="text-muted-foreground">{zh ? '本月 AI 點數' : 'AI credits this month'}</span>
-                <span className="font-medium">{points.unlimited ? (zh ? '無限' : 'Unlimited') : `${points.balance}/${points.monthlyGrant}`}</span>
+                <span className="flex items-center gap-1 font-medium">
+                  {points.unlimited ? (zh ? '無限' : 'Unlimited') : `${points.balance}/${points.monthlyGrant}`}
+                  <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                </span>
               </div>
               {!points.unlimited && (
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -156,15 +162,11 @@ export function AccountMenu({ user, variant, className }: AccountMenuProps) {
                   />
                 </div>
               )}
-            </div>
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}
         <DropdownMenuGroup>
-          <DropdownMenuItem onClick={() => { if (confirmAppNavigation()) router.push('/settings/ai-points'); }}>
-            <ReceiptText className="mr-2 h-4 w-4" />
-            {zh ? 'AI 點數明細' : 'AI point usage'}
-          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => { if (confirmAppNavigation()) router.push('/settings'); }}>
             <Settings className="mr-2 h-4 w-4" />
             {t('settings')}

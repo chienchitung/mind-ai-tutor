@@ -13,10 +13,8 @@ import {
   Gamepad2,
   GraduationCap,
   LayoutDashboard,
-  MessageSquare,
   PanelLeft,
   Radio,
-  Search,
   Timer,
   ShieldCheck,
   Users,
@@ -129,11 +127,6 @@ export function Sidebar({
     return groups;
   }, [isAdmin, language, t]);
 
-  const openCommandMenu = () => {
-    onOpenChange?.(false);
-    window.dispatchEvent(new CustomEvent('mindai:open-command-menu'));
-  };
-
   const handleCollapse = () => {
     const next = !isCollapsed;
     setIsCollapsed(next);
@@ -182,32 +175,6 @@ export function Sidebar({
           >
             <X className="h-5 w-5" />
           </Button>
-        </div>
-
-        <div className="px-3 pt-3">
-          <button
-            type="button"
-            onClick={openCommandMenu}
-            title={language === 'zh-TW' ? '快速搜尋與跳轉 (⌘K)' : 'Quick search (⌘K)'}
-            className={cn(
-              'flex h-9 w-full items-center rounded-xl border border-border/80 bg-muted/40 px-3 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-              isCollapsed ? 'justify-center px-0' : 'justify-between',
-            )}
-          >
-            <span className="flex items-center gap-2 truncate">
-              <Search className="h-3.5 w-3.5 shrink-0" />
-              {!isCollapsed && (
-                <span className="truncate">
-                  {language === 'zh-TW' ? '快速跳轉…' : 'Quick jump…'}
-                </span>
-              )}
-            </span>
-            {!isCollapsed && (
-              <kbd className="rounded border border-border/80 bg-background px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                ⌘K
-              </kbd>
-            )}
-          </button>
         </div>
 
         <ScrollArea className="flex-1">

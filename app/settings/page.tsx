@@ -1,25 +1,27 @@
 'use client';
 
-import { useState } from 'react';
-import Link from 'next/link';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { useEffect } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { User, Mail, CreditCard, ReceiptText, Users } from 'lucide-react';
+import { User, Mail, CreditCard, Users } from 'lucide-react';
 import { useLanguage } from '@/app/contexts/LanguageContext';
 import { useTranslation } from '@/lib/translations';
 import { PageLoader } from '@/components/ui/page-state';
 import { ChangePasswordForm } from '@/components/settings/ChangePasswordForm';
 import { TeamWorkspaceSection } from '@/components/settings/TeamWorkspaceSection';
+import { PlanUsageSection } from '@/components/settings/PlanUsageSection';
 import type { User as AuthUser } from '@supabase/supabase-js';
 
+const VALID_TABS = new Set(['profile', 'account', 'team', 'billing']);
+
 export default function SettingsPage() {
+  const [activeTab, setActiveTab] = useState('profile');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -29,6 +31,11 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const { language } = useLanguage();
   const { t } = useTranslation(language);
+
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab && VALID_TABS.has(tab)) setActiveTab(tab);
+  }, []);
 
   // Fetch user data
   useEffect(() => {
@@ -182,15 +189,9 @@ export default function SettingsPage() {
       <PageHeader
         heading={t('settings')}
         text={t('manage_settings')}
-        actions={<Button variant="outline" asChild>
-          <Link href="/settings/ai-points">
-            <ReceiptText className="mr-2 h-4 w-4" aria-hidden="true" />
-            {language === 'zh-TW' ? 'AI 點數明細' : 'AI point usage'}
-          </Link>
-        </Button>}
       />
 
-      <Tabs defaultValue="profile" className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <div className="mb-8">
         {/* grid-cols-2 on mobile so all four tabs stay visible at once (no
             horizontal scroll to discover) - a 4-wide row needed ~38rem and
@@ -213,7 +214,7 @@ export default function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value="billing" className="flex min-w-0 items-center justify-center gap-1.5 py-2 sm:gap-2 sm:py-1.5">
             <CreditCard className="h-4 w-4 shrink-0" />
-            <span className="truncate">{t('billing')}</span>
+            <span className="truncate">{language === 'zh-TW' ? '方案與用量' : 'Plan & usage'}</span>
           </TabsTrigger>
         </TabsList>
         </div>
@@ -328,6 +329,8 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+
+          <PlanUsageSection />
         </TabsContent>
       </Tabs>
     </div>
