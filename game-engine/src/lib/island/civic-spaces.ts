@@ -10,87 +10,129 @@ function box(kit: IslandKit, group: THREE.Group, material: THREE.Material, size:
 }
 
 function streetTree(kit: IslandKit, group: THREE.Group, x: number, y: number, z: number, foliage: number) {
-  kit.at(group, new THREE.CylinderGeometry(0.075, 0.095, 0.8, 6), kit.mat(0x795c46), x, y + 0.4, z)
-  const crown = kit.at(group, new THREE.IcosahedronGeometry(0.55, 0), kit.mat(foliage), x, y + 0.98, z)
-  crown.scale.y = 1.14
+  kit.at(group, new THREE.CylinderGeometry(0.075, 0.095, 0.8, 6), kit.mat(0x75614c), x, y + 0.4, z)
+  const crown = kit.at(group, new THREE.IcosahedronGeometry(0.55, 1), kit.mat(foliage), x, y + 0.98, z)
+  crown.scale.y = 1.12
+  kit.at(group, new THREE.IcosahedronGeometry(0.3, 1), kit.mat(0x83ae61), x - 0.28, y + 1.02, z + 0.13)
+}
+
+function shuttle(kit: IslandKit, group: THREE.Group, x: number, y: number, z: number) {
+  const blue = kit.mat(0x139bd0)
+  const window = kit.mat(0x1a4058, { roughness: 0.25 })
+  const rubber = kit.mat(0x202d37)
+  box(kit, group, blue, [1.54, 0.49, 0.68], [x, y + 0.35, z])
+  box(kit, group, kit.mat(0xf5f9fe), [1.35, 0.1, 0.59], [x - 0.06, y + 0.63, z])
+  box(kit, group, window, [0.045, 0.24, 0.53], [x + 0.78, y + 0.45, z])
+  for (const side of [-1, 1]) {
+    for (const dx of [-0.49, -0.1, 0.3]) {
+      box(kit, group, window, [0.31, 0.2, 0.024], [x + dx, y + 0.46, z + side * 0.348], false)
+    }
+    for (const dx of [-0.5, 0.53]) {
+      const wheel = kit.at(group, new THREE.CylinderGeometry(0.13, 0.13, 0.09, 10), rubber, x + dx, y + 0.15, z + side * 0.32)
+      wheel.rotation.x = Math.PI / 2
+    }
+  }
 }
 
 function streetscape(kit: IslandKit, group: THREE.Group, spot: IslandSpot) {
   const { y, z, region } = spot
-  const road = kit.mat(0x5c6766)
-  const curb = kit.mat(0xd8d3bb)
-  const paint = kit.mat(0xffe7ba)
-  const park = kit.mat(kit.theme.grass[region])
+  const road = kit.mat(0x364858)
+  const curb = kit.mat(0xf0f8fa)
+  const paint = kit.mat(0xf4fbff)
+  const tactile = kit.mat(0xe6af43)
+  const park = kit.mat(0x8bb772)
   const lane = z + AISLE_OFFSET
-  box(kit, group, road, [17.9, 0.017, 1.7], [0, y + 0.009, lane], false)
+  box(kit, group, road, [17.9, 0.017, 1.82], [0, y + 0.009, lane], false)
   for (const side of [-1, 1]) {
     box(kit, group, road, [1.38, 0.017, FLOOR_DEPTH.streets], [side * 7.65, y + 0.009, z + 0.45], false)
-    box(kit, group, curb, [14.05, 0.024, 0.12], [0, y + 0.015, lane + side * 0.93], false)
+    box(kit, group, curb, [14.05, 0.024, 0.12], [0, y + 0.015, lane + side * 0.99], false)
     for (let mark = 0; mark < 4; mark++) {
-      box(kit, group, paint, [0.12, 0.008, 0.8], [side * (6.36 + mark * 0.25), y + 0.026, lane], false)
+      box(kit, group, paint, [0.124, 0.008, 1.12], [side * (6.36 + mark * 0.25), y + 0.026, lane], false)
     }
+    box(kit, group, tactile, [0.58, 0.017, 0.14], [side * 6.76, y + 0.027, lane + 0.96], false)
   }
-  for (const x of [-4.8, -2.4, 0, 2.4, 4.8]) box(kit, group, paint, [0.62, 0.008, 0.035], [x, y + 0.025, lane + 0.56], false)
+  for (const x of [-4.8, -2.4, 0, 2.4, 4.8]) box(kit, group, paint, [0.62, 0.008, 0.035], [x, y + 0.025, lane - 0.63], false)
 
-  const structure = kit.mat(0x50605b)
-  const lantern = kit.mat(0xffe5ad, { emissive: 0xffce8f, emissiveIntensity: 0.13 })
+  const structure = kit.mat(0x30546a)
+  const lantern = kit.mat(0xecf9ff, { emissive: 0xb6e9ff, emissiveIntensity: 0.15 })
   for (const x of [-5, 0, 5]) {
-    const lampZ = lane + 1.34
-    kit.at(group, new THREE.CylinderGeometry(0.032, 0.047, 0.77, 6), structure, x, y + 0.385, lampZ)
-    box(kit, group, lantern, [0.22, 0.12, 0.17], [x, y + 0.79, lampZ])
+    const lampZ = lane + 1.29
+    kit.at(group, new THREE.CylinderGeometry(0.032, 0.047, 0.83, 6), structure, x, y + 0.415, lampZ)
+    box(kit, group, lantern, [0.24, 0.06, 0.18], [x - 0.08, y + 0.84, lampZ])
     if (x !== 0) {
-      box(kit, group, park, [1.25, 0.04, 0.78], [x + 0.8, y + 0.02, z + 2.86], false)
-      streetTree(kit, group, x + 0.8, y, z + 2.9, region === 2 ? 0x52754e : 0x739362)
+      box(kit, group, park, [1.25, 0.044, 0.83], [x + 0.8, y + 0.023, z + 2.88], false)
+      streetTree(kit, group, x + 0.8, y, z + 2.9, region === 2 ? 0x428958 : 0x589754)
     }
   }
+  if (region === 0) shuttle(kit, group, 2.34, y, lane + 1.37)
 
-  const facades = [0xb78369, 0x839d8c, 0xcab68e, 0x8da6a5]
-  const facade = kit.mat(facades[region])
-  const roof = kit.mat(0x84928a)
-  const glass = kit.mat(0x506e6c, { roughness: 0.45 })
-  for (const [x, w, h] of [[-4.7, 1.6, 2.05], [-2.6, 1.24, 2.68], [2.4, 1.56, 2.35], [4.65, 1.7, 1.65]]) {
+  const concrete = kit.mat(0xd2e6ed)
+  const glass = kit.mat(kit.theme.roofs[region], { roughness: 0.34, metalness: 0.13 })
+  const shade = kit.mat(0x30536c)
+  for (const [x, w, h] of [[-4.7, 1.64, 1.68], [-2.5, 1.3, 2.69], [2.44, 1.64, 2.24], [4.68, 1.73, 1.36]]) {
     if (region === 2 && x > 0) {
       box(kit, group, park, [w + 0.32, 0.048, 1.48], [x, y + 0.024, z - 1.54], false)
-      streetTree(kit, group, x, y, z - 1.54, x > 4 ? 0x80955a : 0x557f58)
+      streetTree(kit, group, x, y, z - 1.54, x > 4 ? 0x8db757 : 0x579354)
       continue
     }
-    box(kit, group, facade, [w, h, 1.18], [x, y + h / 2, z - 1.64])
-    box(kit, group, roof, [w + 0.09, 0.09, 1.26], [x, y + h, z - 1.64])
-    const panes = new THREE.BoxGeometry(0.19, 0.23, 0.024)
-    for (const floor of [0.42, 0.87, 1.32, 1.77, 2.22]) {
-      if (floor > h - 0.17) break
-      for (const dx of [-0.34, 0, 0.34]) kit.at(group, panes, glass, x + dx, y + floor, z - 1.04, false)
+    box(kit, group, glass, [w, h, 1.16], [x, y + h / 2, z - 1.64])
+    box(kit, group, concrete, [w + 0.1, 0.095, 1.27], [x, y + h, z - 1.64])
+    for (const level of [0.33, 0.82, 1.31, 1.8, 2.29]) {
+      if (level > h - 0.14) break
+      box(kit, group, concrete, [w + 0.032, 0.062, 1.19], [x, y + level, z - 1.64], false)
     }
+    for (const dx of [-0.37, 0.37]) box(kit, group, shade, [0.056, h, 0.024], [x + dx, y + h / 2, z - 1.052], false)
+    if (x > 0 || region === 3) {
+      box(kit, group, park, [w * 0.65, 0.095, 0.81], [x - 0.06, y + h + 0.087, z - 1.64])
+    }
+  }
+}
+
+function exhibitArch(kit: IslandKit, group: THREE.Group, stone: THREE.Material, x: number, y: number, z: number) {
+  const opening = new THREE.Shape()
+  opening.absarc(0, 0, 0.83, 0, Math.PI, false)
+  opening.lineTo(-0.63, 0)
+  opening.absarc(0, 0, 0.63, Math.PI, 0, true)
+  opening.closePath()
+  kit.at(group, new THREE.ExtrudeGeometry(opening, { depth: 0.28, bevelEnabled: false, curveSegments: 8 }), stone, x, y + 1.27, z - 0.14)
+  for (const side of [-1, 1]) {
+    box(kit, group, stone, [0.2, 1.28, 0.28], [x + side * 0.73, y + 0.64, z])
+    box(kit, group, stone, [0.29, 0.11, 0.37], [x + side * 0.73, y + 0.055, z])
+    box(kit, group, stone, [0.25, 0.09, 0.32], [x + side * 0.73, y + 1.24, z])
   }
 }
 
 function galleryInterior(kit: IslandKit, group: THREE.Group, spot: IslandSpot) {
   const { y, z, region } = spot
   const plaster = kit.mat(kit.theme.wall)
-  const trim = kit.mat(0x765f4e)
-  const brass = kit.mat(0xc4a371, { roughness: 0.55, metalness: 0.18 })
+  const trim = kit.mat(0x674134)
+  const brass = kit.mat(0xe3b679, { roughness: 0.42, metalness: 0.18 })
+  const lamp = kit.mat(0xffe1a1, { emissive: 0xffba68, emissiveIntensity: 0.65 })
   const carpet = kit.mat(kit.theme.roofs[region])
-  // Roofless rooms keep both the exhibits and the edge corridors in view.
-  box(kit, group, plaster, [13.65, 1.83, 0.23], [0, y + 0.915, z - 1.64])
-  box(kit, group, trim, [13.74, 0.085, 0.31], [0, y + 1.84, z - 1.64])
-  box(kit, group, trim, [13.66, 0.09, 0.26], [0, y + 0.045, z - 1.62], false)
-  box(kit, group, carpet, [13.35, 0.018, 1.14], [0, y + 0.009, z + AISLE_OFFSET], false)
+  // Each cutaway room has a picture wall and arched openings connecting the edge aisles.
+  box(kit, group, carpet, [13.53, 1.83, 0.23], [0, y + 0.915, z - 1.64])
+  box(kit, group, plaster, [13.58, 0.12, 0.31], [0, y + 1.84, z - 1.64])
+  box(kit, group, brass, [13.62, 0.039, 0.28], [0, y + 1.66, z - 1.62], false)
+  box(kit, group, trim, [13.56, 0.13, 0.26], [0, y + 0.065, z - 1.62], false)
+  box(kit, group, carpet, [14.08, 0.018, 1.24], [0, y + 0.009, z + AISLE_OFFSET], false)
   for (const side of [-1, 1]) {
-    box(kit, group, brass, [13.32, 0.02, 0.035], [0, y + 0.012, z + AISLE_OFFSET + side * 0.48], false)
-    box(kit, group, plaster, [0.32, 1.26, 3.88], [side * 8.99, y + 0.63, z + 0.17])
-    box(kit, group, trim, [0.39, 0.075, 3.92], [side * 8.99, y + 1.27, z + 0.17])
-    kit.at(group, new THREE.CylinderGeometry(0.16, 0.19, 1.76, 8), plaster, side * 8.72, y + 0.88, z - 1.55)
-    box(kit, group, plaster, [2.03, 0.2, 0.4], [side * 7.74, y + 1.84, z - 1.55])
+    box(kit, group, brass, [13.92, 0.02, 0.042], [0, y + 0.012, z + AISLE_OFFSET + side * 0.51], false)
+    box(kit, group, carpet, [0.34, 1.09, 3.05], [side * 8.86, y + 0.55, z + 0.15])
+    box(kit, group, plaster, [0.4, 0.12, 3.13], [side * 8.86, y + 1.06, z + 0.15])
+    exhibitArch(kit, group, plaster, side * 7.65, y, z - 1.64)
   }
 
   const color = kit.theme.roofs[region]
-  const panels = [0x8c6557, 0xb3a477, 0x82988a, color]
+  const panels = [0xb86548, 0xc2a16b, 0x5a8f81, color]
+  const linen = kit.mat(0xffebcb)
   const panelPositions = [-4.8, -1.58, 1.58, 4.8]
   for (let i = 0; i < panelPositions.length; i++) {
     const x = panelPositions[i]
     const width = i % 2 ? 1.23 : 0.95
-    box(kit, group, trim, [width + 0.09, 0.84, 0.064], [x, y + 1.08, z - 1.49])
-    box(kit, group, kit.mat(0xdbc1a0), [width, 0.74, 0.035], [x, y + 1.08, z - 1.448], false)
+    box(kit, group, brass, [width + 0.095, 0.84, 0.064], [x, y + 1.08, z - 1.49])
+    box(kit, group, linen, [width, 0.74, 0.035], [x, y + 1.08, z - 1.448], false)
+    const pictureLamp = kit.at(group, new THREE.CylinderGeometry(0.044, 0.044, 0.41, 8), lamp, x, y + 1.56, z - 1.36)
+    pictureLamp.rotation.z = Math.PI / 2
     for (let j = 0; j < 3; j++) {
       const detail = kit.at(group, new THREE.CircleGeometry(0.14 + j * 0.065, j === 2 ? 4 : 12),
         kit.mat(panels[(i + j) % panels.length]), x + (j - 1) * 0.16, y + 1.02 + (j % 2) * 0.17, z - 1.426 + j * 0.002, false)
@@ -104,16 +146,38 @@ function galleryInterior(kit: IslandKit, group: THREE.Group, spot: IslandSpot) {
   }
 }
 
+function roundedGalleryFloor(kit: IslandKit, group: THREE.Group, material: THREE.Material, y: number, z: number, depth: number, thickness: number) {
+  const width = FLOOR_WIDTH / 2, halfDepth = depth / 2, radius = 0.82
+  const outline = new THREE.Shape()
+  outline.moveTo(-width + radius, -halfDepth)
+  outline.lineTo(width - radius, -halfDepth)
+  outline.quadraticCurveTo(width, -halfDepth, width, -halfDepth + radius)
+  outline.lineTo(width, halfDepth - radius)
+  outline.quadraticCurveTo(width, halfDepth, width - radius, halfDepth)
+  outline.lineTo(-width + radius, halfDepth)
+  outline.quadraticCurveTo(-width, halfDepth, -width, halfDepth - radius)
+  outline.lineTo(-width, -halfDepth + radius)
+  outline.quadraticCurveTo(-width, -halfDepth, -width + radius, -halfDepth)
+  const geometry = new THREE.ExtrudeGeometry(outline, { depth: thickness, bevelEnabled: false, curveSegments: 5 })
+  kit.at(group, geometry, material, 0, y - thickness, z, false).rotation.x = -Math.PI / 2
+}
+
 export function civicFloor(kit: IslandKit, group: THREE.Group, layout: FloorLayout, spot: IslandSpot) {
   const centerZ = spot.z + 0.45
   const depth = FLOOR_DEPTH[layout]
   const color = kit.theme.grass[spot.region]
   const surface = kit.mat(color)
   const foundation = kit.mat(kit.theme.base)
-  box(kit, group, foundation, [FLOOR_WIDTH, 0.45, depth], [0, spot.y - 0.365, centerZ], false)
-  box(kit, group, surface, [FLOOR_WIDTH, 0.14, depth], [0, spot.y - 0.07, centerZ], false)
-  if (layout === 'streets') streetscape(kit, group, spot)
-  else galleryInterior(kit, group, spot)
+  if (layout === 'streets') {
+    box(kit, group, foundation, [FLOOR_WIDTH, 0.45, depth], [0, spot.y - 0.365, centerZ], false)
+    box(kit, group, surface, [FLOOR_WIDTH, 0.14, depth], [0, spot.y - 0.07, centerZ], false)
+    streetscape(kit, group, spot)
+  } else {
+    roundedGalleryFloor(kit, group, foundation, spot.y - 0.18, centerZ, depth, 0.41)
+    roundedGalleryFloor(kit, group, kit.mat(0xbf8a58), spot.y - 0.12, centerZ, depth, 0.06)
+    roundedGalleryFloor(kit, group, surface, spot.y, centerZ, depth, 0.12)
+    galleryInterior(kit, group, spot)
+  }
   return [-FLOOR_WIDTH / 2, FLOOR_WIDTH / 2].flatMap(x => [-1, 1].map(side => ({
     x, y: spot.y - 0.56, z: centerZ + side * depth / 2,
   })))
@@ -121,63 +185,47 @@ export function civicFloor(kit: IslandKit, group: THREE.Group, layout: FloorLayo
 
 function citySite(kit: IslandKit, region: number, index: number, state: SiteState, intro: boolean, final: boolean) {
   const group = new THREE.Group()
-  const paint = new THREE.Color(kit.theme.roofs[region])
-  if (state === 'locked') paint.lerp(new THREE.Color(0xb1b4ac), 0.68)
-  const accent = kit.mat(paint.getHex())
-  const wall = kit.mat(state === 'locked' ? 0xc7c6b6 : kit.theme.wall)
-  const trim = kit.mat(0x4f6057)
-  const windowColor = state === 'done' ? 0xffd58e : state === 'current' ? 0x89bab3 : 0x687c77
-  const glass = kit.mat(windowColor, { emissive: windowColor, emissiveIntensity: state === 'done' ? 0.33 : 0 })
-  box(kit, group, kit.mat(0xc8c1a8), [2, 0.09, 1.45], [0, 0.045, 0], false)
+  const muted = state === 'locked'
+  const accent = kit.mat(muted ? 0x879eac : kit.theme.roofs[region])
+  const concrete = kit.mat(muted ? 0xc5d4dc : kit.theme.wall)
+  const trim = kit.mat(0x2e4b5f)
+  const glazed = kit.mat(muted ? 0x64818f : 0x2da1b8, {
+    roughness: 0.29, metalness: 0.1, emissive: 0x77e1ec, emissiveIntensity: state === 'done' ? 0.19 : 0,
+  })
+  const light = kit.mat(0xffd78c, { emissive: 0xffd099, emissiveIntensity: muted ? 0 : 0.3 })
+  box(kit, group, concrete, [2.05, 0.09, 1.5], [0, 0.045, 0], false)
 
-  if (final || index % 4 === 2) {
-    box(kit, group, wall, [1.62, 1.1, 0.91], [0, 0.64, -0.1])
-    box(kit, group, wall, [1.58, 0.14, 0.45], [0, 0.13, 0.57])
-    box(kit, group, glass, [1.27, 0.61, 0.062], [0, 0.55, 0.385])
-    for (const x of [-0.64, -0.22, 0.22, 0.64]) {
-      kit.at(group, new THREE.CylinderGeometry(0.059, 0.077, 0.72, 8), wall, x, 0.56, 0.53)
-    }
-    box(kit, group, wall, [1.74, 0.16, 0.5], [0, 0.98, 0.46])
-    const pediment = kit.at(group, new THREE.CylinderGeometry(0.51, 0.51, 1.8, 3), accent, 0, 1.23, -0.09)
-    pediment.rotation.z = Math.PI / 2
-    pediment.scale.x = 0.55
-    if (final) {
-      box(kit, group, wall, [0.65, 0.93, 0.67], [0, 1.69, -0.18])
-      const clock = kit.mat(0xf8e8bd, { emissive: 0xffdd91, emissiveIntensity: state === 'done' ? 0.34 : 0 })
-      const face = kit.at(group, new THREE.CylinderGeometry(0.2, 0.2, 0.035, 24), clock, 0, 1.79, 0.166)
-      face.rotation.x = Math.PI / 2
-      box(kit, group, trim, [0.025, 0.13, 0.018], [0, 1.84, 0.189])
-      box(kit, group, trim, [0.104, 0.023, 0.018], [0.047, 1.79, 0.189])
-      kit.at(group, new THREE.ConeGeometry(0.55, 0.49, 4), accent, 0, 2.37, -0.18).rotation.y = Math.PI / 4
-    }
-  } else if (intro || index % 4 === 1) {
-    box(kit, group, wall, [1.5, 0.72, 0.83], [0, 0.45, -0.14])
-    box(kit, group, accent, [1.61, 0.11, 0.96], [0, 0.85, -0.14])
-    box(kit, group, glass, [0.84, 0.5, 0.041], [0, 0.47, 0.29])
-    for (let i = 0; i < 7; i++) {
-      const awning = box(kit, group, i % 2 ? wall : accent, [0.225, 0.065, 0.49],
-        [(i - 3) * 0.225, 0.73, 0.48])
-      awning.rotation.x = 0.16
-    }
-    if (intro) box(kit, group, trim, [0.68, 0.2, 0.06], [0, 0.99, 0.31])
-    else {
-      const crate = kit.mat(0xb88952)
-      for (const x of [-0.61, 0.63]) box(kit, group, crate, [0.28, 0.27, 0.23], [x, 0.23, 0.52])
-    }
-  } else if (index % 4 === 3) {
-    kit.at(group, new THREE.CylinderGeometry(0.53, 0.59, 0.17, 14), wall, 0, 0.16, 0.09)
-    kit.at(group, new THREE.CylinderGeometry(0.46, 0.46, 0.036, 14), glass, 0, 0.26, 0.09, false)
-    kit.at(group, new THREE.CylinderGeometry(0.065, 0.105, 0.4, 8), wall, 0, 0.45, 0.09)
-    kit.at(group, new THREE.SphereGeometry(0.09, 8, 6), glass, 0, 0.67, 0.09)
-    streetTree(kit, group, -0.58, 0.09, -0.34, state === 'locked' ? 0x9ba58a : 0x5b865b)
+  if (intro || (!final && index % 4 === 1)) {
+    // Open transit shelter and a self-service map totem.
+    box(kit, group, glazed, [1.38, 0.74, 0.08], [-0.23, 0.53, -0.46])
+    for (const x of [-0.9, 0.44]) box(kit, group, trim, [0.085, 0.85, 0.085], [x, 0.51, 0.29])
+    box(kit, group, accent, [1.51, 0.12, 1.03], [-0.23, 0.98, -0.03])
+    box(kit, group, concrete, [1.56, 0.05, 1.08], [-0.23, 1.06, -0.03])
+    box(kit, group, trim, [0.96, 0.16, 0.25], [-0.23, 0.31, -0.26])
+    box(kit, group, accent, [0.26, 1.1, 0.18], [0.77, 0.64, 0.09])
+    box(kit, group, light, [0.15, 0.31, 0.027], [0.77, 0.84, 0.19], false)
+  } else if (!final && index % 4 === 3) {
+    const water = kit.mat(0x4ec9e5, { roughness: 0.23, metalness: 0.08 })
+    kit.at(group, new THREE.CylinderGeometry(0.59, 0.65, 0.18, 20), concrete, 0.14, 0.16, 0.12)
+    kit.at(group, new THREE.CylinderGeometry(0.53, 0.53, 0.035, 20), water, 0.14, 0.26, 0.12, false)
+    kit.at(group, new THREE.CylinderGeometry(0.035, 0.07, 0.47, 12), water, 0.14, 0.5, 0.12)
+    streetTree(kit, group, -0.59, 0.09, -0.35, muted ? 0x9fae90 : 0x5c9a56)
   } else {
-    for (const [x, h] of [[-0.47, 1.32], [0.38, 1.78]]) {
-      box(kit, group, wall, [0.69, h, 0.85], [x, 0.09 + h / 2, -0.08])
-      box(kit, group, accent, [0.77, 0.12, 0.97], [x, 0.09 + h, -0.08])
-      for (const level of [0.38, 0.75, 1.12, 1.49]) {
-        if (level + 0.12 > h) break
-        box(kit, group, glass, [0.45, 0.19, 0.032], [x, level, 0.363])
-      }
+    const height = final ? 1.81 : 1.21
+    box(kit, group, glazed, [1.66, height, 1.05], [0, 0.09 + height / 2, -0.1])
+    box(kit, group, concrete, [1.79, 0.15, 1.18], [0, 0.1 + height, -0.1])
+    box(kit, group, concrete, [1.74, 0.095, 1.11], [0, height * 0.55, -0.1])
+    for (const x of [-0.52, 0, 0.52]) box(kit, group, trim, [0.046, height, 0.035], [x, height / 2 + 0.09, 0.435], false)
+    box(kit, group, accent, [0.75, 0.075, 0.39], [0, 0.69, 0.59])
+    box(kit, group, light, [0.48, 0.05, 0.035], [0, 0.67, 0.788], false)
+    box(kit, group, kit.mat(muted ? 0x9fae91 : 0x6baa68), [1.19, 0.1, 0.7], [-0.06, height + 0.215, -0.15])
+    if (final) {
+      box(kit, group, accent, [0.32, 2.73, 0.48], [0.86, 1.455, -0.25])
+      box(kit, group, concrete, [0.34, 0.09, 0.51], [0.86, 2.86, -0.25])
+      const clock = kit.at(group, new THREE.CylinderGeometry(0.128, 0.128, 0.03, 18), concrete, 0.86, 2.45, 0.006)
+      clock.rotation.x = Math.PI / 2
+      box(kit, group, trim, [0.015, 0.11, 0.012], [0.86, 2.485, 0.027], false)
+      box(kit, group, trim, [0.075, 0.015, 0.012], [0.831, 2.445, 0.027], false)
     }
   }
   return group

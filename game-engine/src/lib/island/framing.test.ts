@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { LAYOUT_FOR_TEMPLATE, islandSpots } from './layout'
-import { MIN_DISTANCE, VIEW_DIRECTION, frameOpenIsland } from './framing'
+import { MIN_DISTANCE, frameOpenIsland, islandViewDirection } from './framing'
 
 describe('island framing', () => {
   it('looks along a fixed unit direction', () => {
-    expect(Math.hypot(VIEW_DIRECTION.x, VIEW_DIRECTION.y, VIEW_DIRECTION.z)).toBeCloseTo(1)
+    for (const layout of Object.values(LAYOUT_FOR_TEMPLATE)) {
+      const { x, y, z } = islandViewDirection(layout)
+      expect(Math.hypot(x, y, z)).toBeCloseTo(1)
+    }
   })
 
   it.each(Object.values(LAYOUT_FOR_TEMPLATE))('shows a young %s island closer than the whole island', layout => {
@@ -38,9 +41,10 @@ describe('island framing on screen', () => {
   const offscreen = (layout: Parameters<typeof islandSpots>[0], count: number, aspect: number) => {
     const spots = islandSpots(layout)
     const heights = spots.map(() => TALLEST)
-    const { center, distance } = frameOpenIsland(spots, count, aspect, 42, heights)
+    const direction = islandViewDirection(layout)
+    const { center, distance } = frameOpenIsland(spots, count, aspect, 42, heights, [], direction)
     const camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 400)
-    camera.position.set(center.x + VIEW_DIRECTION.x * distance, center.y + VIEW_DIRECTION.y * distance, center.z + VIEW_DIRECTION.z * distance)
+    camera.position.set(center.x + direction.x * distance, center.y + direction.y * distance, center.z + direction.z * distance)
     camera.lookAt(center.x, center.y, center.z)
     camera.updateMatrixWorld()
     return spots.slice(0, count).flatMap((s, i) => [0, heights[i]].map(lift => ({ i, p: new THREE.Vector3(s.x, s.y + lift, s.z).project(camera) })))
