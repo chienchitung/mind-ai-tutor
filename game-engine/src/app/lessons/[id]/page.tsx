@@ -1,21 +1,17 @@
 "use client"
 
 import React, { useState, useEffect, useRef, use, useCallback } from "react"
-import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Star, ChevronRight, ChevronLeft, FileSpreadsheet, Trophy, X, Gift, CheckCircle, Image as ImageIcon, Maximize2, Minimize2, Send, Zap } from 'lucide-react'
+import { Star, ChevronRight, ChevronLeft, FileSpreadsheet, Zap } from 'lucide-react'
 import { lessons as legacyLessons } from '@/data/lessons'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { State, type ChatMessage } from '@/types/lesson'
 import { getProgress, updateLessonProgress, wholeGameTimeKnown } from '@/lib/progress'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, getPublicLesson, checkLessonAnswer, ANSWER_CHECK_UNAVAILABLE, type AnswerCheck, type PublicLesson } from '@/lib/supabase'
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm'
 import { MentorAvatar } from '@/components/MentorAvatar'
 import { LessonAnswer, LessonDiscussion, LessonMarkdown, ChallengeHeading } from '@/components/LessonChallenge'
 import { DISCUSSION_RESPONSE_MAX_LENGTH, interactiveMaterialUrl, introMentorPrompts, lessonStage, lessonTabs, mentorGreeting, mentorPrompts, readLearningFlow, readLessonChallengeType } from '@/lib/lesson-presentation'
@@ -30,298 +26,17 @@ import { GameBrand } from '@/components/GameBrand'
 import { MissionBrief } from '@/components/MissionBrief'
 import { gameThemeStyle, gameVisualTemplate } from '@/lib/mission'
 import { mentorForTemplate } from '@/lib/mentor'
-import type { GameVisualTemplate } from '@/types/game'
 import { experienceForTemplate } from '@/lib/template-experience'
 import { GameLoadingShell } from '@/components/GameLoadingShell'
-import { remarkTutorLooseStrong } from '@/lib/tutor-markdown'
 import { tutorLessonInfo, type ChatContext } from '@/lib/tutor-context'
-
-const ChatMessage = ({ message, isUser, imageUrl, template }: { message: string; isUser: boolean; imageUrl?: string; template: GameVisualTemplate }) => {
-  const [isTyping, setIsTyping] = useState(!isUser);
-  const [displayedMessage, setDisplayedMessage] = useState('');
-  const [isVisible, setIsVisible] = useState(false);
-  useEffect(() => {
-    setIsVisible(true);
-    if (!isUser) {
-      setDisplayedMessage('');
-      setIsTyping(true);
-      
-      if (message) {
-        const timer = setTimeout(() => {
-          setIsTyping(false);
-          setDisplayedMessage(message);
-        }, 800);
-        return () => clearTimeout(timer);
-      }
-      return () => {};
-    } else {
-      setIsTyping(false);
-      setDisplayedMessage(message);
-    }
-  }, [message, isUser]);
-
-  return (
-    <div 
-      className={`message-container ${isUser ? 'user' : 'bot'} transition-all duration-300 ease-out ${
-        isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
-      }`}
-    >
-      <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} w-full`}>
-        {!isUser && (
-          <div className="flex w-full gap-3">
-            <div className="flex-shrink-0">
-              <div className="lesson-avatar-small">
-                <MentorAvatar template={template} className="w-full h-full" />
-              </div>
-            </div>
-            <div className="flex-grow">
-              {isTyping ? (
-                <div className="typing-indicator p-4 bg-gray-50 rounded-2xl">
-                  <div className="flex gap-1">
-                    <div className="typing-dot animate-bounce delay-0"></div>
-                    <div className="typing-dot animate-bounce delay-150"></div>
-                    <div className="typing-dot animate-bounce delay-300"></div>
-                  </div>
-                </div>
-              ) : (
-                <div className="chat-bubble bot transition-all duration-300 ease-out">
-                  <div className="prose prose-base max-w-none dark:prose-invert markdown-content text-sm md:text-base [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
-                    {/* 如果有圖片，顯示圖片 */}
-                    {imageUrl && (
-                      <div className="mb-3">
-                        <Image
-                          src={imageUrl}
-                          alt="Uploaded"
-                          width={400}
-                          height={300}
-                          className="max-w-full rounded-lg"
-                        />
-                      </div>
-                    )}
-                    {!displayedMessage.trim() && isUser ? (
-                      <span className="text-gray-300">圖片</span>
-                    ) : (
-                      <ReactMarkdown 
-                        remarkPlugins={[remarkGfm, remarkTutorLooseStrong]}
-                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                        components={{
-                          h1: ({children}: any) => <h1 className="text-xl font-bold mb-4 text-blue-600">{children}</h1>,
-                          h2: ({children}: any) => <h2 className="text-lg font-semibold mb-3 mt-6">{children}</h2>,
-                          h3: ({children}: any) => <h3 className="text-md font-semibold mb-2 mt-4">{children}</h3>,
-                          h4: ({children}: any) => <h4 className="font-medium mb-2 mt-4">{children}</h4>,
-                          table: ({ children }: any) => (
-                            <div className="overflow-x-auto my-4">
-                              <table className="min-w-full border-collapse border border-gray-300">
-                                {children}
-                              </table>
-                            </div>
-                          ),
-                          th: ({ children }: any) => (
-                            <th className="border border-gray-300 bg-gray-100 px-4 py-2 text-left">
-                              {children}
-                            </th>
-                          ),
-                          td: ({ children }: any) => (
-                            <td className="border border-gray-300 px-4 py-2">
-                              {children}
-                            </td>
-                          ),
-                          p: ({ children }: any) => (
-                            <p className="mb-4 last:mb-0 whitespace-pre-wrap">
-                              {children}
-                            </p>
-                          ),
-                          ul: ({children}: any) => <ul className="list-disc pl-6 mb-4">{children}</ul>,
-                          ol: ({children}: any) => <ol className="list-decimal pl-6 mb-4">{children}</ol>,
-                          li: ({children}: any) => <li className="mb-1">{children}</li>,
-                          blockquote: ({children}: any) => {
-                            // 檢查內容是否包含特殊提示標記
-                            const childrenArray = React.Children.toArray(children);
-                            const firstChild = childrenArray[0];
-                            
-                            // 類型斷言和類型守衛
-                            const isReactElement = (obj: unknown): obj is React.ReactElement => {
-                              return obj !== null && typeof obj === 'object' && 'props' in obj;
-                            };
-
-                            // 檢查是否為警告提示
-                            if (isReactElement(firstChild) && 
-                                (firstChild.props as any)?.children) {
-                              // 將子元素轉換為字符串，但先確保它是可以toString()的類型
-                              const childContent = String((firstChild.props as any).children);
-                              if (childContent.includes('⚠️ **Warning:**')) {
-                                return (
-                                  <div className="bg-amber-50 border-l-4 border-amber-500 p-4 mb-4 rounded-r">
-                                    <div className="flex">
-                                      <div className="flex-shrink-0 text-amber-500">⚠️</div>
-                                      <div className="ml-3 text-amber-700">{children as React.ReactNode}</div>
-                                    </div>
-                                  </div>
-                                );
-                              }
-                            }
-                            
-                            // 檢查是否為提示
-                            if (isReactElement(firstChild) && 
-                                (firstChild.props as any)?.children) {
-                              // 將子元素轉換為字符串，但先確保它是可以toString()的類型
-                              const childContent = String((firstChild.props as any).children);
-                              if (childContent.includes('💡 **Tip:**')) {
-                                return (
-                                  <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-4 rounded-r">
-                                    <div className="flex">
-                                      <div className="flex-shrink-0 text-blue-500">💡</div>
-                                      <div className="ml-3 text-blue-700">{children as React.ReactNode}</div>
-                                    </div>
-                                  </div>
-                                );
-                              }
-                            }
-                            
-                            // 檢查是否為注意事項
-                            if (isReactElement(firstChild) && 
-                                (firstChild.props as any)?.children) {
-                              // 將子元素轉換為字符串，但先確保它是可以toString()的類型
-                              const childContent = String((firstChild.props as any).children);
-                              if (childContent.includes('**Note:**')) {
-                                return (
-                                  <div className="bg-gray-50 border-l-4 border-gray-500 p-4 mb-4 rounded-r">
-                                    <div className="flex">
-                                      <div className="ml-3 text-gray-700">{children as React.ReactNode}</div>
-                                    </div>
-                                  </div>
-                                );
-                              }
-                            }
-                            
-                            // 默認引用塊樣式
-                            return (
-                              <blockquote className="border-l-4 border-gray-300 pl-4 py-1 mb-4 italic text-gray-700">
-                                {children as React.ReactNode}
-                              </blockquote>
-                            );
-                          },
-                          code: ({ children, className }) => {
-                            const match = /language-(\w+)/.exec(className || '')
-                            if (match) {
-                              return (
-                                <div className="my-6 border-l-4 border-blue-500">
-                                  <pre className="pl-4 py-4 bg-blue-50 overflow-x-auto text-gray-800 font-mono text-sm">
-                                    <code className={className}>{children}</code>
-                                  </pre>
-                                </div>
-                              )
-                            }
-                            return <code className="px-1.5 py-0.5 bg-blue-50 rounded text-blue-600 font-mono text-sm">{children}</code>
-                          }
-                        }}
-                      >
-                        {displayedMessage}
-                      </ReactMarkdown>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-        {isUser && (
-          <div className="chat-bubble user">
-            {/* 如果用戶訊息有圖片，也顯示圖片 */}
-            {imageUrl && (
-              <div className="mb-2 max-w-xs md:max-w-sm">
-                <Image
-                  src={imageUrl}
-                  alt="Uploaded"
-                  width={300}
-                  height={200}
-                  className="w-full rounded-lg object-contain"
-                />
-              </div>
-            )}
-            {displayedMessage.trim() ? (
-              <span className="text-sm md:text-base whitespace-pre-wrap">{displayedMessage}</span>
-            ) : imageUrl ? (
-              <span className="text-sm md:text-base text-gray-300 italic">圖片</span>
-            ) : null}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// Add table rendering for practice exercises
-const formatExerciseContent = (content: string) => {
-  // Check if the content contains table-like data with line-separated rows
-  if (content.includes('\\n\\n')) {
-    // Format table data correctly
-    return content
-      .split('\\n\\n')
-      .map(line => {
-        // Process each line to create proper table formatting
-        if (line.includes('|')) {
-          return line.replace(/\\n/g, '\n');
-        }
-        return line;
-      })
-      .join('\n\n');
-  }
-  // If it looks like a table with pipe separators
-  if (content.includes('|')) {
-    return content.replace(/\\n/g, '\n');
-  }
-  
-  // Handle numbered lists with line breaks
-  let formattedContent = content
-    // Replace escaped newlines before numbered items with actual newlines
-    .replace(/\\n(\d+)\./g, '\n$1.')
-    // Replace all other escaped newlines with actual newlines
-    .replace(/\\n/g, '\n')
-    // Add a space after numbered bullets if missing
-    .replace(/(\d+)\.([\S])/g, '$1. $2');
-  
-  // Handle special characters and formatting
-  formattedContent = formattedContent
-    // Format function names with backticks for code style
-    .replace(/=([A-Z]+)\(/g, '=`$1(`')
-    .replace(/\)/g, '`)');
-  
-  return formattedContent;
-};
-
-// For better explanation formatting in the answer section
-const formatExplanation = (explanation: string) => {
-  if (!explanation) return '';
-  
-  // First handle the basic formatting
-  let formatted = explanation
-    // Replace escaped newlines before numbered items with actual newlines
-    .replace(/\\n(\d+)\./g, '\n$1.')
-    // Replace all other escaped newlines with actual newlines
-    .replace(/\\n/g, '\n')
-    // Add space after numbered items if missing
-    .replace(/(\d+)\.([\S])/g, '$1. $2');
-  
-  // Format Excel functions as code
-  formatted = formatted
-    .replace(/=([A-Z]+)\(([^)]+)\)/g, '`=$1($2)`');
-  
-  return formatted;
-};
+import { formatExerciseContent, formatExplanation, tutorReply } from '@/lib/lesson-format'
+import { LessonReading, InteractiveMaterial } from '@/components/lesson/LessonReading'
+import { TutorChatPanel } from '@/components/lesson/TutorChatPanel'
+import { LessonRewardDialog } from '@/components/lesson/LessonRewardDialog'
 
 // A miss before this many attempts shows only retry feedback, not the
 // worked answer - see handleAnswerSubmit.
 const REVEAL_EXPLANATION_AFTER_ATTEMPTS = 3;
-
-function InteractiveMaterial({ url, title }: { url: string; title?: string }) {
-  return <div className="lesson-interactive-material">
-    <div className="lesson-interactive">
-      <iframe title={title ? `${title} · 互動教材` : '互動教材'} src={url} loading="lazy" allowFullScreen />
-    </div>
-    <a href={url} target="_blank" rel="noopener noreferrer">在新分頁開啟互動教材</a>
-  </div>;
-}
 
 export default function ExcelLearningPlatform({
   params,
@@ -970,30 +685,6 @@ export default function ExcelLearningPlatform({
   const showTabs = lessonTabs({ intro, final, flow, interactive: Boolean(interactiveUrl), challengeType });
   const challengeTab = showTabs.find(tab => tab !== 'content');
 
-  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    
-    // 檢查檔案類型
-    if (!file.type.startsWith('image/')) {
-      alert('請上傳圖片檔案');
-      return;
-    }
-    
-    // 檢查檔案大小 (限制為 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      alert('圖片大小不能超過 5MB');
-      return;
-    }
-    
-    // 將檔案轉為 Data URL
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setImagePreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
-  };
-  
   const handleCancelImage = () => {
     setImagePreview(null);
     if (fileInputRef.current) {
@@ -1051,46 +742,41 @@ export default function ExcelLearningPlatform({
         learningRecordId = await getLearningRecordId(studentId, lessonState.currentLesson, gameId);
       }
       
-      // 根據是否為已連結身份的學生，決定如何處理消息
-      if (gameId && !hasLinkedStudent(gameId)) {
-        // 訪客模式：立即以去識別化方式記錄（不含學生身份），不等待課程完成，
-        // 避免訪客的對話因為沒有 learning_record_id 而完全遺失。
-        await saveGuestChatMessage({
-          game_id: gameId,
-          lesson_id: lessonState.currentLesson,
-          message_content: newMessage.content,
-          is_user: true,
-        });
-      } else if (hasCompletedLesson && learningRecordId) {
-        // 已完成課程且存在 learning_record_id，直接儲存到 Supabase
-        await saveChatMessage({
-          learning_record_id: learningRecordId,
-          student_id: studentId,
-          lesson_id: lessonState.currentLesson,
-          message_content: newMessage.content,
-          is_user: true,
-          timestamp: new Date().toISOString(),
-          game_id: gameId ?? null,
-        });
-
-        // 更新問題計數
-        const questionCountRecord = await getOrCreateQuestionCount({
-          learning_record_id: learningRecordId,
-          student_id: studentId,
-          lesson_id: lessonState.currentLesson,
-          game_id: gameId ?? null,
-        });
-
-        if (questionCountRecord) {
-          await incrementQuestionCount(questionCountRecord.id, gameId);
+      // Where a message of this exchange is saved: a guest's right away without identity, a
+      // completed lesson's with its learning record, otherwise as sent and tied to the record later
+      const recordMessage = async (content: string, isUser: boolean, pendingContent = content) => {
+        if (gameId && !hasLinkedStudent(gameId)) {
+          await saveGuestChatMessage({
+            game_id: gameId,
+            lesson_id: lessonState.currentLesson,
+            message_content: content,
+            is_user: isUser,
+          });
+        } else if (hasCompletedLesson && learningRecordId) {
+          await saveChatMessage({
+            learning_record_id: learningRecordId,
+            student_id: studentId,
+            lesson_id: lessonState.currentLesson,
+            message_content: content,
+            is_user: isUser,
+            timestamp: new Date().toISOString(),
+            game_id: gameId ?? null,
+          });
+          if (!isUser) return;
+          const questionCountRecord = await getOrCreateQuestionCount({
+            learning_record_id: learningRecordId,
+            student_id: studentId,
+            lesson_id: lessonState.currentLesson,
+            game_id: gameId ?? null,
+          });
+          if (questionCountRecord) await incrementQuestionCount(questionCountRecord.id, gameId);
+        } else {
+          void chatLog.add({ content: pendingContent, is_user: isUser, timestamp: new Date().toISOString() }, saveAsSent);
         }
-      } else {
-        // 未完成課程：立即儲存（尚未連到學習紀錄），完成關卡時再連上
-        // A picture sent without text is saved as a note that one was sent (the image itself is not stored)
-        const content = newMessage.content || (currentImageUrl ? '（傳送了一張圖片）' : '');
-        void chatLog.add({ content, is_user: true, timestamp: new Date().toISOString() }, saveAsSent);
-      }
-      
+      };
+      // A picture sent without text is saved as a note that one was sent (the image itself is not stored)
+      await recordMessage(newMessage.content, true, newMessage.content || (currentImageUrl ? '（傳送了一張圖片）' : ''));
+
       const contextMessages = chatMessages.filter(msg => msg.content.trim()).slice(-4).map(msg => ({
         content: msg.content.slice(0, 4_000),
         isUser: msg.isUser
@@ -1125,39 +811,9 @@ export default function ExcelLearningPlatform({
         body: JSON.stringify({ message: newMessage.content, context: chatContext, image: currentImageUrl || undefined, deviceId: getDeviceId() }),
       });
       const chatData = await chatResponse.json().catch(() => null);
-      const aiResponse: string = chatResponse.ok
-        ? (chatData?.response || '# 系統錯誤\n\n> 抱歉，我現在無法回應。請稍後再試。')
-        : chatData?.error === 'DAILY_LIMIT'
-          ? '# 今天先休息一下吧！\n\n> 你今天已經問了很多問題，AI 助教明天會繼續在這裡幫你喔！\n\n可以先跟老師或同學討論看看，或是複習一下課程內容。'
-          : chatData?.error === 'RATE_LIMITED'
-            ? '# 問得有點快喔\n\n> 先想一想剛才的回答，過一分鐘再問我吧！'
-            : '# 系統錯誤\n\n> 抱歉，我現在無法回應。請稍後再試。';
-      
-      // 根據是否為已連結身份的學生，決定如何處理AI回應
-      if (gameId && !hasLinkedStudent(gameId)) {
-        // 訪客模式：立即以去識別化方式記錄
-        await saveGuestChatMessage({
-          game_id: gameId,
-          lesson_id: lessonState.currentLesson,
-          message_content: aiResponse,
-          is_user: false,
-        });
-      } else if (hasCompletedLesson && learningRecordId) {
-        // 已完成課程且存在 learning_record_id，直接儲存到 Supabase
-        await saveChatMessage({
-          learning_record_id: learningRecordId,
-          student_id: studentId,
-          lesson_id: lessonState.currentLesson,
-          message_content: aiResponse,
-          is_user: false,
-          timestamp: new Date().toISOString(),
-          game_id: gameId ?? null,
-        });
-      } else {
-        // 未完成課程：立即儲存（尚未連到學習紀錄），完成關卡時再連上
-        void chatLog.add({ content: aiResponse, is_user: false, timestamp: new Date().toISOString() }, saveAsSent);
-      }
-      
+      const aiResponse = tutorReply(chatResponse.ok, chatData);
+      await recordMessage(aiResponse, false);
+
       finishReply(aiResponse);
     } catch (error) {
       console.error('Error getting AI response:', error);
@@ -1363,163 +1019,9 @@ export default function ExcelLearningPlatform({
             
             {showTabs.includes('content') && (
               <TabsContent value="content">
-                <Card className="lesson-content-card bg-white rounded-2xl shadow-sm border border-gray-100">
-                  <div className="bg-gray-900 text-white p-4 rounded-t-2xl">
-                    <h2 className="text-lg md:text-xl font-semibold">課程內容</h2>
-                  </div>
-                  <div className="p-6">
-                    {contentLoading ? (
-                      // 顯示加載骨架屏，完全替代內容直到加載完成
-                      <div className="animate-pulse space-y-4">
-                        <div className="h-6 bg-gray-200 rounded w-3/4"></div>
-                        <div className="h-4 bg-gray-200 rounded w-5/6"></div>
-                        <div className="h-4 bg-gray-200 rounded w-2/3"></div>
-                        <div className="space-y-2">
-                          <div className="h-4 bg-gray-200 rounded w-4/5"></div>
-                          <div className="h-4 bg-gray-200 rounded w-3/4"></div>
-                          <div className="h-4 bg-gray-200 rounded w-5/6"></div>
-                        </div>
-                        <div className="h-32 bg-gray-200 rounded"></div>
-                      </div>
-                    ) : (
-                      <div className="prose max-w-none">
-                        {lessonMarkdown || (isClient && currentLesson?.content) ? (
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                            components={{
-                              h1: ({children}: any) => <h1 className="text-3xl font-bold mb-6 text-blue-600">{children}</h1>,
-                              h2: ({children}: any) => <h2 className="text-2xl font-semibold mb-4 mt-8 text-blue-600">{children}</h2>,
-                              h3: ({children}: any) => <h3 className="text-xl font-semibold mb-3 mt-6">{children}</h3>,
-                              h4: ({children}: any) => <h4 className="text-lg font-medium mb-2 mt-4">{children}</h4>,
-                              table: ({ children }: any) => (
-                                <div className="overflow-x-auto my-4">
-                                  <table className="min-w-full border-collapse border border-gray-300">
-                                    {children}
-                                  </table>
-                                </div>
-                              ),
-                              th: ({ children }: any) => (
-                                <th className="border border-gray-300 bg-gray-100 px-4 py-2 text-left">
-                                  {children}
-                                </th>
-                              ),
-                              td: ({ children }: any) => (
-                                <td className="border border-gray-300 px-4 py-2">
-                                  {children}
-                                </td>
-                              ),
-                              p: ({ children }: any) => (
-                                <p className="mb-4 last:mb-0 whitespace-pre-wrap">
-                                  {children}
-                                </p>
-                              ),
-                              ul: ({children}: any) => <ul className="list-disc pl-6 mb-4">{children}</ul>,
-                              ol: ({children}: any) => <ol className="list-decimal pl-6 mb-4">{children}</ol>,
-                              li: ({children}: any) => <li className="mb-1">{children}</li>,
-                              blockquote: ({children}: any) => {
-                                // 檢查內容是否包含特殊提示標記
-                                const childrenArray = React.Children.toArray(children);
-                                const firstChild = childrenArray[0];
-                                
-                                // 類型斷言和類型守衛
-                                const isReactElement = (obj: unknown): obj is React.ReactElement => {
-                                  return obj !== null && typeof obj === 'object' && 'props' in obj;
-                                };
-
-                                // 檢查是否為警告提示
-                                if (isReactElement(firstChild) && 
-                                    (firstChild.props as any)?.children) {
-                                  // 將子元素轉換為字符串，但先確保它是可以toString()的類型
-                                  const childContent = String((firstChild.props as any).children);
-                                  if (childContent.includes('⚠️ **Warning:**')) {
-                                    return (
-                                      <div className="bg-amber-50 border-l-4 border-amber-500 p-4 mb-4 rounded-r">
-                                        <div className="flex">
-                                          <div className="flex-shrink-0 text-amber-500">⚠️</div>
-                                          <div className="ml-3 text-amber-700">{children as React.ReactNode}</div>
-                                        </div>
-                                      </div>
-                                    );
-                                  }
-                                }
-                                
-                                // 檢查是否為提示
-                                if (isReactElement(firstChild) && 
-                                    (firstChild.props as any)?.children) {
-                                  // 將子元素轉換為字符串，但先確保它是可以toString()的類型
-                                  const childContent = String((firstChild.props as any).children);
-                                  if (childContent.includes('💡 **Tip:**')) {
-                                    return (
-                                      <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-4 rounded-r">
-                                        <div className="flex">
-                                          <div className="flex-shrink-0 text-blue-500">💡</div>
-                                          <div className="ml-3 text-blue-700">{children as React.ReactNode}</div>
-                                        </div>
-                                      </div>
-                                    );
-                                  }
-                                }
-                                
-                                // 檢查是否為注意事項
-                                if (isReactElement(firstChild) && 
-                                    (firstChild.props as any)?.children) {
-                                  // 將子元素轉換為字符串，但先確保它是可以toString()的類型
-                                  const childContent = String((firstChild.props as any).children);
-                                  if (childContent.includes('**Note:**')) {
-                                    return (
-                                      <div className="bg-gray-50 border-l-4 border-gray-500 p-4 mb-4 rounded-r">
-                                        <div className="flex">
-                                          <div className="ml-3 text-gray-700">{children as React.ReactNode}</div>
-                                        </div>
-                                      </div>
-                                    );
-                                  }
-                                }
-                                
-                                // 默認引用塊樣式
-                                return (
-                                  <blockquote className="border-l-4 border-gray-300 pl-4 py-1 mb-4 italic text-gray-700">
-                                    {children as React.ReactNode}
-                                  </blockquote>
-                                );
-                              },
-                            code: ({ children, className }) => {
-                              const match = /language-(\w+)/.exec(className || '')
-                              if (match) {
-                                return (
-                                  <div className="my-6 border-l-4 border-blue-500">
-                                    <pre className="pl-4 py-4 bg-blue-50 overflow-x-auto text-gray-800 font-mono text-sm">
-                                      <code className={className}>{children}</code>
-                                    </pre>
-                                  </div>
-                                )
-                              }
-                              return <code className="px-1.5 py-0.5 bg-blue-50 rounded text-blue-600 font-mono text-sm">{children}</code>
-                            }
-                            }}
-                          >
-                            {/* Older lessons only have teaching_content (a plain teacher-authored
-                                textarea, not HTML) and no markdown_content yet - fall back to
-                                rendering it through the same markdown pipeline rather than
-                                dangerouslySetInnerHTML, since that field is publicly readable by
-                                anon and was never sanitized as HTML input. */}
-                            {lessonMarkdown || currentLesson?.content || ''}
-                          </ReactMarkdown>
-                        ) : (
-                          <p>課程內容加載失敗，請刷新頁面重試。</p>
-                        )}
-                      </div>
-                    )}
-                    
-                    {interactiveUrl && challengeTab !== 'game' && (
-                      <section className="mt-8 border-t pt-8" aria-label="互動教材">
-                        <h3 className="mb-4 text-xl font-semibold">互動教材</h3>
-                        <InteractiveMaterial url={interactiveUrl} title={currentLesson?.title} />
-                      </section>
-                    )}
-                  </div>
-                </Card>
+                <LessonReading loading={contentLoading} title={currentLesson?.title}
+                  markdown={lessonMarkdown || (isClient ? currentLesson?.content : undefined)}
+                  interactiveUrl={challengeTab !== 'game' ? interactiveUrl : undefined} />
               </TabsContent>
             )}
 
@@ -1549,26 +1051,15 @@ export default function ExcelLearningPlatform({
 
           <div className={`lesson-navigation ${intro && !discussion ? 'is-intro' : ''}`}>
             <div>
-              {isIntroLesson(lessonState.currentLesson) ? null : (
-                getPrevLessonId(lessonState.currentLesson) ? (
-                  <Button 
-                    variant="outline" 
-                    className="flex items-center gap-2 text-sm md:text-base"
-                    onClick={handlePrevLesson}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    上一關
-                  </Button>
-                ) : (
-                  <Button 
-                    variant="outline" 
-                    className="flex items-center gap-2 text-sm md:text-base"
-                    onClick={handlePrevLesson}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                    上一關
-                  </Button>
-                )
+              {!isIntroLesson(lessonState.currentLesson) && (
+                <Button
+                  variant="outline"
+                  className="flex items-center gap-2 text-sm md:text-base"
+                  onClick={handlePrevLesson}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  上一關
+                </Button>
               )}
             </div>
             {intro && !discussion && (
@@ -1594,175 +1085,14 @@ export default function ExcelLearningPlatform({
         </main>
 
         {/* Chat stays mounted so closing it preserves the draft and conversation. */}
-        <div ref={chatPanelRef} id="mentor-panel" role={compactChat || isExpanded ? 'dialog' : 'complementary'}
-          aria-modal={lessonState.showChat && (compactChat || isExpanded) ? true : undefined}
-          aria-label={`${mentor.name} AI 助教`} inert={!lessonState.showChat} aria-hidden={!lessonState.showChat}
-          className={`lesson-chat ${lessonState.showChat ? 'is-open' : ''}`}>
-          <div className="h-full flex flex-col">
-            <div className="lesson-chat-header">
-              <div className="flex items-center gap-3">
-                <div className="lesson-avatar-large">
-                  <MentorAvatar template={visualTemplate} className="w-full h-full" />
-                </div>
-                <div>
-                  <h2 className="font-semibold text-gray-900 text-lg">{mentor.name} · {mentor.role}</h2>
-                  <p className="text-sm text-gray-500">{mentor.tagline}</p>
-                </div>
-              </div>
-              <div className="lesson-chat-header-actions">
-                <Button 
-                  variant="ghost" 
-                  onClick={toggleExpand}
-                  aria-label={isExpanded ? '縮小 AI 助教面板' : '展開 AI 助教面板'}
-                  title={isExpanded ? '縮小 AI 助教面板' : '展開 AI 助教面板'}
-                  className="lesson-chat-control lesson-chat-expand-button"
-                >
-                  {isExpanded ? (
-                    <Minimize2 className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  <span>{isExpanded ? '縮小' : '展開'}</span>
-                </Button>
-                <Button 
-                  variant="ghost" 
-                  size="icon"
-                  onClick={toggleChat}
-                  aria-label="關閉 AI 助教"
-                  title="關閉 AI 助教"
-                  className="lesson-chat-control lesson-chat-close-button"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-
-            <div ref={chatScrollRef} tabIndex={0} role="region" aria-label="助教對話紀錄"
-              className="lesson-chat-scroll flex-1 min-h-0"
-              onScroll={event => {
-                const { scrollHeight, clientHeight, scrollTop } = event.currentTarget;
-                followChat.current = scrollHeight - clientHeight - scrollTop <= 48;
-              }}>
-              <div ref={chatThreadRef} className="lesson-chat-thread mx-auto space-y-5">
-                <details className="lesson-chat-help"><summary>如何使用 AI 助教？</summary><p>可以請助教解釋教材、釐清題意或提供解題方向。也可以上傳互動教材的截圖請教。AI 回覆可能有誤，請對照老師的教材。</p></details>
-                {chatMessages.map((message) => (
-                  <ChatMessage
-                    key={message.id}
-                    message={message.content}
-                    isUser={message.isUser}
-                    imageUrl={message.imageUrl}
-                    template={visualTemplate}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="lesson-chat-composer">
-              {/* 圖片預覽區域 */}
-              {imagePreview && (
-                  <div className="max-w-3xl mx-auto mb-4 relative">
-                    <div className="border rounded-xl p-2 overflow-hidden">
-                      <Image 
-                        src={imagePreview} 
-                        alt="Preview" 
-                        width={400}
-                        height={200}
-                        className="max-h-48 rounded mx-auto object-contain"
-                      />
-                    <button 
-                      type="button"
-                      aria-label="移除待上傳圖片"
-                      onClick={handleCancelImage}
-                      className="absolute top-2 right-2 bg-gray-800 bg-opacity-50 text-white rounded-full p-1 hover:bg-opacity-70"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
-              
-              <div className="lesson-prompt-buttons" aria-label="提問方向">
-                {promptOptions.map(item => <button key={item.label} type="button" onClick={() => handleInsertPreset(item.prompt)} title={item.prompt}>{item.label}</button>)}
-              </div>
-
-              <div className="lesson-message-input">
-                {/* 圖片上傳按鈕 */}
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  ref={fileInputRef}
-                  className="hidden"
-                  id="image-upload"
-                />
-                {/* 文字輸入框 */}
-                <textarea
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  ref={chatInputRef}
-                  onInput={(e) => {
-                    e.currentTarget.style.height = 'auto';
-                    e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      handleSendMessage();
-                      e.preventDefault();
-                    }
-                  }}
-                  onPaste={(e) => {
-                    const items = e.clipboardData?.items;
-                    if (items) {
-                      for (let i = 0; i < items.length; i++) {
-                        if (items[i].type.indexOf('image') !== -1) {
-                          const blob = items[i].getAsFile();
-                          if (blob) {
-                            // 檢查檔案大小
-                            if (blob.size > 5 * 1024 * 1024) {
-                              alert('圖片大小不能超過 5MB');
-                              return;
-                            }
-                            
-                            // 將檔案轉為 Data URL
-                            const reader = new FileReader();
-                            reader.onloadend = () => {
-                              setImagePreview(reader.result as string);
-                            };
-                            reader.readAsDataURL(blob);
-                            
-                            // 防止將圖片內容粘貼為文本
-                            e.preventDefault();
-                            break;
-                          }
-                        }
-                      }
-                    }
-                  }}
-                  aria-label={`給${mentor.name}的問題`}
-                  placeholder={`告訴${mentor.name}，你卡在哪一步…`}
-                  className="lesson-chat-textarea"
-                />
-
-                <div className="lesson-composer-actions">
-                  <button type="button" aria-label={`上傳圖片給${mentor.name} AI 助教`} onClick={() => fileInputRef.current?.click()} className="lesson-upload-button">
-                    <ImageIcon className="h-4 w-4" />
-                    <span>加入圖片</span>
-                  </button>
-                  <span className="lesson-composer-hint">Enter 發送 · Shift + Enter 換行</span>
-                  <Button
-                    type="button"
-                    onClick={handleSendMessage}
-                    className="lesson-send-button"
-                    disabled={contentLoading || (!chatInput.trim() && !imagePreview)}
-                  >
-                    <Send className="h-4 w-4" aria-hidden="true" />
-                    <span>發送</span>
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <TutorChatPanel panelRef={chatPanelRef} scrollRef={chatScrollRef} threadRef={chatThreadRef}
+          inputRef={chatInputRef} fileInputRef={fileInputRef} followChat={followChat}
+          open={lessonState.showChat} modal={compactChat || isExpanded} expanded={isExpanded}
+          mentor={mentor} template={visualTemplate} messages={chatMessages} prompts={promptOptions}
+          input={chatInput} onInputChange={setChatInput}
+          imagePreview={imagePreview} onImageSelected={setImagePreview} onCancelImage={handleCancelImage}
+          sendDisabled={contentLoading || (!chatInput.trim() && !imagePreview)} onSend={handleSendMessage}
+          onInsertPrompt={handleInsertPreset} onToggleExpand={toggleExpand} onClose={toggleChat} />
 
         {!lessonState.showChat && (
           <button type="button" onClick={toggleChat} className="lesson-chat-launcher" aria-label={`開啟${mentor.name} AI 助教`} aria-controls="mentor-panel">
@@ -1771,90 +1101,12 @@ export default function ExcelLearningPlatform({
         )}
       </div>
 
-      {/* 獎勵兌換視窗 */}
-      <Dialog open={showRewardDialog} onOpenChange={setShowRewardDialog}>
-        <DialogContent className="sm:max-w-[560px] max-h-[90dvh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl">
-              <Gift className="h-6 w-6 text-[#FF9900]" />
-              學習旅程成果
-            </DialogTitle>
-            <DialogDescription asChild>
-              <div className="space-y-4 text-base text-muted-foreground">
-                <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4">
-                  <p className="font-semibold text-emerald-900">每一步探索，都留下了足跡。</p>
-                  <p className="mt-2 text-sm text-slate-600">{currentLesson?.mission?.completionMessage || '本次任務已完成。回顧這些課程，試著說明你使用過的方法。'}</p>
-                  <ul className="quest-result-list">{lessons.filter(item => lessonState.completedLessons.includes(item.lesson_id)).map(item => <li key={item.lesson_id}><CheckCircle size={16} /><span>{item.title}</span></li>)}</ul>
-                  <p className="mt-3 text-xs text-slate-500">以上為課程完成紀錄，不等同於獨立技能評量。</p>
-                </div>
-                {completionTime && (
-                  <details className="space-y-2"><summary className="cursor-pointer text-sm text-slate-600">查看時間紀錄（不代表學習能力）</summary>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[#2B4EFF] font-semibold">
-                        完成時間：{completionTime}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-[#F5F7FF] rounded-lg">
-                        <Trophy className="h-4 w-4 text-[#2B4EFF]" />
-                        <span className="text-sm font-medium text-[#2B4EFF]">
-                          第 {playerRank || '...'} 名
-                        </span>
-                      </span>
-                    </div>
-                    <div className="bg-gray-50 p-4 rounded-xl space-y-3">
-                      <h3 className="font-semibold text-gray-900">完成時間排行榜</h3>
-                      <div className="grid grid-cols-3 gap-4">
-                        <div className="text-center">
-                          <div className="text-sm text-gray-500">參與人數</div>
-                          <div className="font-bold text-[#2B4EFF]">{leaderboardStats.total_participants}</div>
-                        </div>
-                        <div className="text-center">
-                          <div className="text-sm text-gray-500">最快紀錄</div>
-                          <div className="font-bold text-[#58CC02]">{leaderboardStats.fastest_time}</div>
-                        </div>
-                        <div className="text-center">
-                          <div className="text-sm text-gray-500">平均時間</div>
-                          <div className="font-bold text-[#FF9900]">{leaderboardStats.average_time}</div>
-                        </div>
-                      </div>
-                    </div>
-                  </details>
-                )}
-                <div>您可以使用 {rewardClaimCost} 顆星星兌換特別獎勵。</div>
-              </div>
-            </DialogDescription>
-          </DialogHeader>
-          <Link href={homeHref} className="quest-button">{experience.lesson.homeLabel}</Link>
-          <div className="p-6">
-            <div className="space-y-6">
-              <div className="flex items-center justify-between p-4 bg-[#FFF5E5] rounded-xl">
-                <div className="flex items-center gap-2">
-                  <Star className="h-5 w-5 text-[#FF9900] fill-[#FF9900]" />
-                  <span className="font-semibold">所需星星</span>
-                </div>
-                <span className="text-lg font-bold text-[#FF9900]">{rewardClaimCost}</span>
-              </div>
-              <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl">
-                <div className="flex items-center gap-2">
-                  <Star className="h-5 w-5 text-[#FF9900] fill-[#FF9900]" />
-                  <span className="font-semibold">您的星星</span>
-                </div>
-                <span className="text-lg font-bold text-[#FF9900]">{lessonState.stars}</span>
-              </div>
-              <Button
-                onClick={handleRewardClaim}
-                disabled={lessonState.stars < rewardClaimCost}
-                className={`w-full py-4 text-lg font-semibold rounded-xl transition-transform hover:scale-105 
-                  ${lessonState.stars >= rewardClaimCost
-                    ? 'bg-[#FF9900] hover:bg-[#E68A00]' 
-                    : 'bg-gray-300'
-                  } text-white`}
-              >
-                {lessonState.stars >= rewardClaimCost ? '兌換獎勵' : '星星不足'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <LessonRewardDialog open={showRewardDialog} onOpenChange={setShowRewardDialog}
+        completionMessage={currentLesson?.mission?.completionMessage}
+        completedLessons={lessons.filter(item => lessonState.completedLessons.includes(item.lesson_id))}
+        completionTime={completionTime} playerRank={playerRank} leaderboardStats={leaderboardStats}
+        claimCost={rewardClaimCost} stars={lessonState.stars}
+        homeHref={homeHref} homeLabel={experience.lesson.homeLabel} onClaim={handleRewardClaim} />
     </div>
   )
 }
