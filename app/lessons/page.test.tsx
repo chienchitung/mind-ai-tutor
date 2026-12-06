@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LanguageProvider } from "@/app/contexts/LanguageContext";
 import LessonsPage from "./page";
 const mocks = vi.hoisted(() => ({
@@ -92,12 +93,21 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-async function edit() {
-  render(
-    <LanguageProvider>
-      <LessonsPage />
-    </LanguageProvider>,
+function renderLessonsPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <LessonsPage />
+      </LanguageProvider>
+    </QueryClientProvider>,
   );
+}
+
+async function edit() {
+  renderLessonsPage();
   fireEvent.click(
     await screen.findByRole("button", { name: "編輯" }, { timeout: 5000 }),
   );
@@ -110,7 +120,7 @@ function openAdvancedSettings() {
 describe("lesson editor experience", () => {
   it("creates a lesson with a title, material and discussion question alone", async () => {
     mocks.select.mockResolvedValue({ data: [], error: null });
-    render(<LanguageProvider><LessonsPage /></LanguageProvider>);
+    renderLessonsPage();
     fireEvent.click(await screen.findByRole("button", { name: "建立課程" }));
     expect(screen.getByText("進階設定").closest("details")?.open).toBe(false);
     fireEvent.change(screen.getByLabelText("標題"), { target: { value: "開放時段" } });

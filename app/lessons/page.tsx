@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -133,10 +133,8 @@ const defaultLessonValues: LessonEditorValues = {
 };
 
 export default function LessonsPage() {
-  const [lessons, setLessons] = useState<Lesson[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<Lesson | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [openCreateDialog, setOpenCreateDialog] = useState(false);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
@@ -144,6 +142,7 @@ export default function LessonsPage() {
     { question: "", answer: "", explanation: "" }
   ]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const [expandedLessons, setExpandedLessons] = useState<{ [key: string]: boolean }>({});
   const [expandedExercises, setExpandedExercises] = useState<{ [key: string]: boolean }>({});
@@ -153,6 +152,56 @@ export default function LessonsPage() {
   const { t } = useTranslation(language);
   const [markdownEditorMode, setMarkdownEditorMode] = useState<'edit' | 'preview'>('edit');
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const { data: lessons = [], isLoading } = useQuery<Lesson[]>({
+    queryKey: ['lessons-list'],
+    queryFn: async () => {
+      try {
+        const { supabase } = await import('@/lib/supabase');
+        const supabaseWithTypes = supabase() as any;
+
+        const { data, error } = await supabaseWithTypes
+          .from('lessons')
+          .select('*');
+
+        if (error) throw error;
+        if (!data || data.length === 0) return [];
+
+        return data.map((lesson: any) => ({
+          ...lesson,
+          topics: Array.isArray(lesson.topics)
+            ? lesson.topics
+            : typeof lesson.topics === 'string'
+              ? JSON.parse(lesson.topics || '[]')
+              : [],
+          duration: lesson.duration || 0,
+          level: lesson.level || 'Beginner',
+          genially_link: lesson.genially_link || '',
+          teaching_content: lesson.teaching_content || '',
+          practice_exercises: Array.isArray(lesson.practice_exercises)
+            ? lesson.practice_exercises
+            : typeof lesson.practice_exercises === 'string' && lesson.practice_exercises
+              ? JSON.parse(lesson.practice_exercises)
+              : [],
+        })) as Lesson[];
+      } catch (error) {
+        toast({
+          title: t('lesson_error'),
+          description: t('lesson_error_fetch'),
+          variant: 'destructive',
+        });
+        console.error('Error fetching lessons:', error);
+        return [];
+      }
+    },
+  });
+
+  const setLessons = (updater: Lesson[] | ((prev: Lesson[]) => Lesson[])) => {
+    queryClient.setQueryData<Lesson[]>(['lessons-list'], (prev) => {
+      const current = prev ?? [];
+      return typeof updater === 'function' ? updater(current) : updater;
+    });
+  };
   const advancedSettings = useRef<HTMLDetailsElement>(null);
   const markdownTexts = useMemo(() => ({
     label: t('markdown_label'),
@@ -317,65 +366,6 @@ export default function LessonsPage() {
     setPracticeExercises([{ question: '', answer: '', explanation: '' }]);
     setSaveError(null);
   };
-
-  useEffect(() => {
-    const fetchLessons = async () => {
-      if (!isLoading) setIsLoading(true);
-      try {
-        console.log("Fetching lessons from lessons table");
-        
-        // 動態導入 supabase 函數
-        const { supabase } = await import('@/lib/supabase');
-        const supabaseClient = supabase();
-        
-        // 使用 as any 臨時解決類型問題
-        const supabaseWithTypes = supabaseClient as any;
-        
-        const { data, error } = await supabaseWithTypes
-          .from('lessons')
-          .select('*');
-          
-        if (error) {
-          throw error;
-        }
-        
-        if (data && data.length > 0) {
-          // Ensure all lessons have the expected structure
-          const processedData = data.map(lesson => ({
-            ...lesson,
-            topics: Array.isArray(lesson.topics) ? lesson.topics : 
-                   (typeof lesson.topics === 'string' ? JSON.parse(lesson.topics || '[]') : []),
-            duration: lesson.duration || 0,
-            level: lesson.level || 'Beginner',
-            genially_link: lesson.genially_link || '',
-            teaching_content: lesson.teaching_content || '',
-            practice_exercises: Array.isArray(lesson.practice_exercises) ? lesson.practice_exercises : 
-                               (typeof lesson.practice_exercises === 'string' && lesson.practice_exercises ? 
-                                JSON.parse(lesson.practice_exercises) : [])
-          }));
-          setLessons(processedData);
-        } else {
-          // 如果沒有數據，使用空數組而不是示例數據
-          setLessons([]);
-        }
-      } catch (error) {
-        toast({
-          title: t('lesson_error'),
-          description: t('lesson_error_fetch'),
-          variant: 'destructive',
-        });
-        console.error('Error fetching lessons:', error);
-        
-        // 使用空數組而不是示例數據
-        setLessons([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchLessons();
-    // 只在組件掛載時獲取數據，避免不必要的重新獲取
-  }, []);
 
   useEffect(() => {
     if (editingLesson) {

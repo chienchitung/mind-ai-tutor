@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActivityItem, type Activity } from "@/components/activities/ActivityItem";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,9 +54,7 @@ function ActivitiesPageContent() {
   const [filterType, setFilterType] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
   const [selectedActivityType, setSelectedActivityType] = useState("all");
-  const [activities, setActivities] = useState<Activity[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const { toast } = useToast();
 
   // Events without a description used to all read "upcoming event
@@ -71,175 +70,127 @@ function ActivitiesPageContent() {
     return language === 'zh-TW' ? `已結束的活動 · ${month}/${date}` : `Past event · ${month}/${date}`;
   };
 
-  // Fetch activities from Supabase
-  useEffect(() => {
-    // Pushes the selected range into each query's WHERE clause instead of
-    // fetching a flat "latest 20" per source and filtering client-side -
-    // otherwise a range older than what those 20 rows cover would show "no
-    // activities" even when matching rows exist further back, since they
-    // were never fetched at all.
-    const dateRangeBounds = () => {
-      if (!selectedDateRange?.from) return null;
-      const from = new Date(selectedDateRange.from);
-      from.setHours(0, 0, 0, 0);
-      const to = new Date(selectedDateRange.to ?? selectedDateRange.from);
-      to.setHours(23, 59, 59, 999);
-      return { fromIso: from.toISOString(), toIso: to.toISOString() };
-    };
+  const rangeKey = selectedDateRange?.from
+    ? `${selectedDateRange.from.toISOString()}_${(selectedDateRange.to ?? selectedDateRange.from).toISOString()}`
+    : 'all';
 
-    const fetchActivities = async () => {
-      try {
-        setIsLoading(true);
-        console.log("Fetching activities from database...");
-        let allActivities: Activity[] = [];
-        const bounds = dateRangeBounds();
+  const activitiesQueryKey = ['activities-list', rangeKey, language] as const;
 
-        // 動態導入 supabase 函數
-        const { supabase } = await import('@/lib/supabase');
-        const supabaseClient = supabase();
+  const {
+    data: activities = [],
+    isLoading,
+    isError,
+  } = useQuery<Activity[]>({
+    queryKey: activitiesQueryKey,
+    queryFn: async () => {
+      const bounds = selectedDateRange?.from
+        ? (() => {
+            const from = new Date(selectedDateRange.from);
+            from.setHours(0, 0, 0, 0);
+            const to = new Date(selectedDateRange.to ?? selectedDateRange.from);
+            to.setHours(23, 59, 59, 999);
+            return { fromIso: from.toISOString(), toIso: to.toISOString() };
+          })()
+        : null;
 
-        // 使用 as any 臨時解決類型問題
-        const supabaseWithTypes = supabaseClient as any;
+      const { supabase } = await import('@/lib/supabase');
+      const supabaseWithTypes = supabase() as any;
 
-        // 1. Fetch lessons data and convert to activities
-        try {
-          let lessonsQuery = supabaseWithTypes
-            .from('lessons')
-            .select('id, title, description, updated_at')
-            .order('updated_at', { ascending: false })
-            .limit(20);
-          if (bounds) {
-            lessonsQuery = lessonsQuery.gte('updated_at', bounds.fromIso).lte('updated_at', bounds.toIso);
-          }
-          const { data: lessonsData, error: lessonsError } = await lessonsQuery;
+      let lessonsQuery = supabaseWithTypes
+        .from('lessons')
+        .select('id, title, description, updated_at')
+        .order('updated_at', { ascending: false })
+        .limit(20);
+      let eventsQuery = supabaseWithTypes
+        .from('events')
+        .select('id, title, description, created_at, type, start_date')
+        .order('created_at', { ascending: false })
+        .limit(20);
+      let feedbackQuery = supabaseWithTypes
+        .from('feedback')
+        .select('id, content, student_name, course, created_at, status')
+        .order('created_at', { ascending: false })
+        .limit(20);
 
-          if (lessonsError) {
-            console.error('Error fetching lessons:', lessonsError);
-          } else if (lessonsData && lessonsData.length > 0) {
-            console.log(`Found ${lessonsData.length} lessons`);
-            // Map lessons to activities
-            const lessonActivities = lessonsData.map((lesson: any) => ({
-              id: `lesson-${lesson.id}`,
-              title: t('course_updated_text', { title: lesson.title }),
-              description: lesson.description || t('course_content_updated'),
-              type: 'course_update' as const,
-              timestamp: lesson.updated_at,
-              source: 'lessons' as const,
-              read: true,
-              target: {
-                id: lesson.id,
-                name: lesson.title
-              }
-            }));
-            allActivities = [...allActivities, ...lessonActivities];
-          } else {
-            console.warn('No lessons found in database');
-          }
-        } catch (err) {
-          console.error('Error in lessons fetch:', err);
-        }
-
-        // 2. Fetch events data (reminders)
-        try {
-          let eventsQuery = supabaseWithTypes
-            .from('events')
-            .select('id, title, description, created_at, type, start_date')
-            .order('created_at', { ascending: false })
-            .limit(20);
-          if (bounds) {
-            eventsQuery = eventsQuery.gte('created_at', bounds.fromIso).lte('created_at', bounds.toIso);
-          }
-          const { data: eventsData, error: eventsError } = await eventsQuery;
-
-          if (eventsError) {
-            console.error('Error fetching events:', eventsError);
-          } else if (eventsData && eventsData.length > 0) {
-            console.log(`Found ${eventsData.length} events`);
-            // Map events to activities
-            const eventActivities = eventsData.map((event: any) => ({
-              id: `event-${event.id}`,
-              title: event.title,
-              description: event.description || eventDateLabel(event.start_date),
-              type: 'reminder' as const,
-              timestamp: event.created_at,
-              source: 'events' as const,
-              read: false,
-              target: {
-                id: event.id,
-                name: event.title
-              }
-            }));
-            allActivities = [...allActivities, ...eventActivities];
-          } else {
-            console.warn('No events found in database');
-          }
-        } catch (err) {
-          console.error('Error in events fetch:', err);
-        }
-
-        // 3. Fetch feedback data
-        try {
-          let feedbackQuery = supabaseWithTypes
-            .from('feedback')
-            .select('id, content, student_name, course, created_at, status')
-            .order('created_at', { ascending: false })
-            .limit(20);
-          if (bounds) {
-            feedbackQuery = feedbackQuery.gte('created_at', bounds.fromIso).lte('created_at', bounds.toIso);
-          }
-          const { data: feedbackData, error: feedbackError } = await feedbackQuery;
-
-          if (feedbackError) {
-            console.error('Error fetching feedback:', feedbackError);
-          } else if (feedbackData && feedbackData.length > 0) {
-            console.log(`Found ${feedbackData.length} feedback items`);
-            // Map feedback to activities
-            const feedbackActivities = feedbackData.map((feedback: any) => ({
-              id: `feedback-${feedback.id}`,
-              title: t('new_feedback_from', { name: feedback.student_name }),
-              description: `${feedback.course}: ${feedback.content.substring(0, 50)}${feedback.content.length > 50 ? '...' : ''}`,
-              type: 'feedback' as const,
-              timestamp: feedback.created_at,
-              source: 'feedback' as const,
-              read: feedback.status === 'responded',
-              target: {
-                id: feedback.id,
-                name: feedback.student_name
-              }
-            }));
-            allActivities = [...allActivities, ...feedbackActivities];
-          } else {
-            console.warn('No feedback found in database');
-          }
-        } catch (err) {
-          console.error('Error in feedback fetch:', err);
-        }
-
-        // Check if we have any activities at all
-        if (allActivities.length === 0) {
-          console.warn('No activities data found in database');
-          setActivities([]);
-        } else {
-          // Sort all activities by timestamp
-          allActivities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-          const readIds = loadReadIds();
-          setActivities(allActivities.map(activity => (readIds.has(activity.id) ? { ...activity, read: true } : activity)));
-          console.log(`Loaded ${allActivities.length} activities successfully`);
-        }
-      } catch (err) {
-        console.error('Error in overall activities fetch:', err);
-        setError('Failed to load activities data');
-        setActivities([]);
-      } finally {
-        setIsLoading(false);
+      if (bounds) {
+        lessonsQuery = lessonsQuery.gte('updated_at', bounds.fromIso).lte('updated_at', bounds.toIso);
+        eventsQuery = eventsQuery.gte('created_at', bounds.fromIso).lte('created_at', bounds.toIso);
+        feedbackQuery = feedbackQuery.gte('created_at', bounds.fromIso).lte('created_at', bounds.toIso);
       }
-    };
 
-    fetchActivities();
-    // Refetch whenever the applied date range changes, now that it's part
-    // of the query rather than a client-side filter on an already-fetched
-    // batch.
-  }, [selectedDateRange]);
+      const [lessonsRes, eventsRes, feedbackRes] = await Promise.all([
+        lessonsQuery,
+        eventsQuery,
+        feedbackQuery,
+      ]);
+
+      const allActivities: Activity[] = [];
+
+      if (lessonsRes.error) {
+        console.error('Error fetching lessons:', lessonsRes.error);
+      } else if (lessonsRes.data?.length) {
+        allActivities.push(
+          ...lessonsRes.data.map((lesson: any) => ({
+            id: `lesson-${lesson.id}`,
+            title: t('course_updated_text', { title: lesson.title }),
+            description: lesson.description || t('course_content_updated'),
+            type: 'course_update' as const,
+            timestamp: lesson.updated_at,
+            source: 'lessons' as const,
+            read: true,
+            target: { id: lesson.id, name: lesson.title },
+          }))
+        );
+      }
+
+      if (eventsRes.error) {
+        console.error('Error fetching events:', eventsRes.error);
+      } else if (eventsRes.data?.length) {
+        allActivities.push(
+          ...eventsRes.data.map((event: any) => ({
+            id: `event-${event.id}`,
+            title: event.title,
+            description: event.description || eventDateLabel(event.start_date),
+            type: 'reminder' as const,
+            timestamp: event.created_at,
+            source: 'events' as const,
+            read: false,
+            target: { id: event.id, name: event.title },
+          }))
+        );
+      }
+
+      if (feedbackRes.error) {
+        console.error('Error fetching feedback:', feedbackRes.error);
+      } else if (feedbackRes.data?.length) {
+        allActivities.push(
+          ...feedbackRes.data.map((feedback: any) => ({
+            id: `feedback-${feedback.id}`,
+            title: t('new_feedback_from', { name: feedback.student_name }),
+            description: `${feedback.course}: ${feedback.content.substring(0, 50)}${feedback.content.length > 50 ? '...' : ''}`,
+            type: 'feedback' as const,
+            timestamp: feedback.created_at,
+            source: 'feedback' as const,
+            read: feedback.status === 'responded',
+            target: { id: feedback.id, name: feedback.student_name },
+          }))
+        );
+      }
+
+      if (allActivities.length === 0) return [];
+      allActivities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      const readIds = loadReadIds();
+      return allActivities.map((activity) => (readIds.has(activity.id) ? { ...activity, read: true } : activity));
+    },
+  });
+
+  const error = isError ? 'Failed to load activities data' : null;
+  const setActivities = (updater: Activity[] | ((prev: Activity[]) => Activity[])) => {
+    queryClient.setQueryData<Activity[]>(activitiesQueryKey, (prev) => {
+      const current = prev ?? [];
+      return typeof updater === 'function' ? updater(current) : updater;
+    });
+  };
 
   const computePresetRange = (preset: string): DateRange | undefined => {
     const now = new Date();
