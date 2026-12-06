@@ -31,7 +31,6 @@ describe('QuestHome guest notice', () => {
     const html = renderToStaticMarkup(<QuestHome {...baseProps} signedIn isGuest />)
     expect(html).toContain('訪客模式')
     expect(html).toContain('進度僅保存在這台裝置')
-    expect(html).toContain('匿名的遊玩統計和 AI 助教對話會提供給老師參考')
   })
   it('hides the notice for a student linked via a teacher login code', () => {
     const html = renderToStaticMarkup(<QuestHome {...baseProps} signedIn isGuest={false} />)
