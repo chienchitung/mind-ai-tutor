@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -12,23 +13,24 @@ import { AlertTriangle, BarChart2, Clock, Calendar, Loader2, MessageSquare, Prin
 import { StudentSelector } from './components/StudentSelector';
 import { GameSelector, ALL_GAMES, UNCLASSIFIED_GAME } from './components/GameSelector';
 import { ClassroomSelector, ALL_CLASSROOMS, UNGROUPED_STUDENTS } from './components/ClassroomSelector';
-import { TimeSpentChart } from './components/TimeSpentChart';
-import { CompletionRateChart } from './components/CompletionRateChart';
 import { ClassRouteCard } from './components/ClassRouteCard';
 import { introLessonIds, studentCompletion, withPlayableLessons } from './lib/class-progress';
-import { LearningTimeline } from './components/LearningTimeline';
 import { ExportButton } from './components/ExportButton';
 import { DateRangeSelector, dateRangeLabel } from './components/DateRangeSelector';
 import { filterByDateRange, type DateRange } from './lib/date-range';
 import { mergeReportStudents, type ReportStudent } from './lib/report-students';
 import { conversationDigest, filterChatMessages, groupChatSessions, type ChatMessage } from './lib/chat-insights';
-import { ChatInsights } from './components/ChatInsights';
 import { useLanguage } from '@/app/contexts/LanguageContext';
 import { useTranslation } from '@/lib/translations';
-import { AIAnalysisReport } from './components/AIAnalysisReport';
-import { AIInteractionChart } from './components/AIInteractionChart';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { PageLoader } from '@/components/ui/page-state';
+
+const TimeSpentChart = dynamic(() => import('./components/TimeSpentChart').then((m) => m.TimeSpentChart), { ssr: false });
+const CompletionRateChart = dynamic(() => import('./components/CompletionRateChart').then((m) => m.CompletionRateChart), { ssr: false });
+const LearningTimeline = dynamic(() => import('./components/LearningTimeline').then((m) => m.LearningTimeline), { ssr: false });
+const ChatInsights = dynamic(() => import('./components/ChatInsights').then((m) => m.ChatInsights), { ssr: false });
+const AIAnalysisReport = dynamic(() => import('./components/AIAnalysisReport').then((m) => m.AIAnalysisReport), { ssr: false });
+const AIInteractionChart = dynamic(() => import('./components/AIInteractionChart').then((m) => m.AIInteractionChart), { ssr: false });
 
 // Define LearningRecord type based on the Supabase schema
 interface LearningRecord {
