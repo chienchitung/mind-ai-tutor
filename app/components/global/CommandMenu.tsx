@@ -23,7 +23,8 @@ import {
   Users,
   Calendar,
   Bell,
-  MessageSquare,
+  CreditCard,
+  Mic,
   Timer,
   Wand2,
   UserPlus,
@@ -111,6 +112,12 @@ export function CommandMenu() {
       keywords: "live classroom poll qa presentation 即時課堂 投票 提問 簡報",
     },
     {
+      icon: Mic,
+      name: language === 'zh-TW' ? '課堂錄音紀錄' : 'Lecture recordings',
+      path: "/live/recordings",
+      keywords: "recordings audio transcript lecture notes 錄音 逐字稿 課堂錄音",
+    },
+    {
       icon: Timer,
       name: t('classroom_tools'),
       path: "/classroom-tools",
@@ -152,6 +159,12 @@ export function CommandMenu() {
       path: "/settings",
       keywords: "preferences appearance configuration theme language font 設定",
     },
+    {
+      icon: CreditCard,
+      name: language === 'zh-TW' ? '方案與用量 (AI 點數)' : 'Plan & usage (AI credits)',
+      path: "/settings?tab=billing",
+      keywords: "billing plan subscription ai points credits usage quota 方案 訂閱 用量 點數 明細",
+    },
   ];
 
   return (
@@ -186,6 +199,13 @@ export function CommandMenu() {
           >
             <Radio className="mr-2 h-4 w-4" />
             <span>{language === 'zh-TW' ? '開啟新的即時課堂' : 'Start a new live session'}</span>
+          </CommandItem>
+          <CommandItem
+            value="generate ai quiz create questions AI 出題 產生測驗"
+            onSelect={() => runCommand(() => router.push("/ai-quiz"))}
+          >
+            <Wand2 className="mr-2 h-4 w-4" />
+            <span>{language === 'zh-TW' ? '開始 AI 出題' : 'Generate an AI quiz'}</span>
           </CommandItem>
           <CommandItem
             value="add student 新增學生"
