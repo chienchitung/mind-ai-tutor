@@ -497,7 +497,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-bold">訪客試玩</span>
                     <span className="mt-1 block text-xs font-normal leading-5 text-gray-600">
-                      不需代碼，紀錄不會交給老師
+                      不需代碼，老師只會看到匿名統計
                     </span>
                   </span>
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-gray-300 text-transparent group-data-[state=active]:border-blue-600 group-data-[state=active]:bg-blue-600 group-data-[state=active]:text-white">
