@@ -284,19 +284,19 @@
 }
 
 .quest-shell[data-quest-template="story-gallery"] .quest-section-heading {
-  text-align: center;
-  justify-content: center;
   border-width: 3px 0;
   border-style: double;
-}
-
-.quest-shell[data-quest-template="story-gallery"] .quest-section-heading > :first-child {
-  flex-basis: 100%;
 }
 
 .quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-view-toggle {
   background: var(--place-surface);
   border-color: var(--place-edge);
+}
+
+@media (max-width: 760px) {
+  .quest-shell:is([data-quest-template="city-district"], [data-quest-template="story-gallery"]) .quest-view-toggle {
+    margin-inline-start: auto;
+  }
 }
 
 .quest-shell[data-quest-template="story-gallery"] :is(.quest-view-toggle, .quest-view-toggle button, .quest-button, .lesson-tab, .lesson-ask) {
