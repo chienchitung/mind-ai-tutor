@@ -27,6 +27,7 @@ import {
   Timer,
   Wand2,
   UserPlus,
+  Palette,
 } from "lucide-react";
 import { useLanguage } from "@/app/contexts/LanguageContext";
 import { useTranslation } from "@/lib/translations";
@@ -198,6 +199,13 @@ export function CommandMenu() {
           >
             <UserPlus className="mr-2 h-4 w-4" />
             <span>{language === 'zh-TW' ? '新增學生' : 'Add a new student'}</span>
+          </CommandItem>
+          <CommandItem
+            value="open canva 開啟 canva 簡報 設計 slides design"
+            onSelect={() => runCommand(() => window.open("https://www.canva.com", "_blank"))}
+          >
+            <Palette className="mr-2 h-4 w-4" />
+            <span>{language === 'zh-TW' ? '開啟 Canva' : 'Open Canva'}</span>
           </CommandItem>
           <CommandItem
             onSelect={() => runCommand(() => window.open("https://www.genial.ly", "_blank"))}
