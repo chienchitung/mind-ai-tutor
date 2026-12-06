@@ -106,22 +106,15 @@ function ActivitiesPageContent() {
         .select('id, title, description, created_at, type, start_date')
         .order('created_at', { ascending: false })
         .limit(20);
-      let feedbackQuery = supabaseWithTypes
-        .from('feedback')
-        .select('id, content, student_name, course, created_at, status')
-        .order('created_at', { ascending: false })
-        .limit(20);
 
       if (bounds) {
         lessonsQuery = lessonsQuery.gte('updated_at', bounds.fromIso).lte('updated_at', bounds.toIso);
         eventsQuery = eventsQuery.gte('created_at', bounds.fromIso).lte('created_at', bounds.toIso);
-        feedbackQuery = feedbackQuery.gte('created_at', bounds.fromIso).lte('created_at', bounds.toIso);
       }
 
-      const [lessonsRes, eventsRes, feedbackRes] = await Promise.all([
+      const [lessonsRes, eventsRes] = await Promise.all([
         lessonsQuery,
         eventsQuery,
-        feedbackQuery,
       ]);
 
       const allActivities: Activity[] = [];
@@ -156,23 +149,6 @@ function ActivitiesPageContent() {
             source: 'events' as const,
             read: false,
             target: { id: event.id, name: event.title },
-          }))
-        );
-      }
-
-      if (feedbackRes.error) {
-        console.error('Error fetching feedback:', feedbackRes.error);
-      } else if (feedbackRes.data?.length) {
-        allActivities.push(
-          ...feedbackRes.data.map((feedback: any) => ({
-            id: `feedback-${feedback.id}`,
-            title: t('new_feedback_from', { name: feedback.student_name }),
-            description: `${feedback.course}: ${feedback.content.substring(0, 50)}${feedback.content.length > 50 ? '...' : ''}`,
-            type: 'feedback' as const,
-            timestamp: feedback.created_at,
-            source: 'feedback' as const,
-            read: feedback.status === 'responded',
-            target: { id: feedback.id, name: feedback.student_name },
           }))
         );
       }

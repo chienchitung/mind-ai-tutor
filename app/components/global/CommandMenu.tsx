@@ -135,12 +135,6 @@ export function CommandMenu() {
       keywords: "statistics data charts metrics progress insights reporting 報表 分析",
     },
     {
-      icon: MessageSquare,
-      name: t('feedback'),
-      path: "/feedback",
-      keywords: "comments reviews assessment evaluation 回饋 評論",
-    },
-    {
       icon: Bell,
       name: t('activities'),
       path: "/activities",
