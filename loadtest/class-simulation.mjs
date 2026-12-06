@@ -70,7 +70,8 @@ const rpc = (kind, name, payload) => timed(kind, `${supabase}/rest/v1/rpc/${name
 
 const think = () => new Promise(resolve => setTimeout(resolve, thinkMax ? thinkMin + Math.random() * (thinkMax - thinkMin) : 0))
 
-async function page(kind, path) {
+// `downloaded` is one student's browser cache: an asset is fetched the first time that student needs it
+async function page(kind, path, downloaded) {
   const { body } = await timed(kind, `${site}${path}`)
   if (!withAssets || !body) return
   // A first visit downloads the page's scripts and stylesheets (a browser with a warm cache skips them)
@@ -78,16 +79,19 @@ async function page(kind, path) {
   // Keep any query string Next.js appends (e.g. ?dpl=<deployment>); HTML escapes its & as &amp;
   const assets = [...new Set([...html.matchAll(/(?:src|href)="(\/games\/_next\/static\/[^"?]+\.(?:js|css)(?:\?[^"]*)?)"/g)]
     .map(m => m[1].replace(/&amp;/g, '&')))]
-  await Promise.all(assets.map(asset => timed('static asset', `${site}${asset}`)))
+  const fresh = assets.filter(asset => !downloaded.has(asset))
+  fresh.forEach(asset => downloaded.add(asset))
+  await Promise.all(fresh.map(asset => timed('static asset', `${site}${asset}`)))
 }
 
 async function student(index, lessonIds) {
   await new Promise(resolve => setTimeout(resolve, spread ? (index / students) * spread : 0))
-  await page('page: game home', `/games/${gameId}`)
+  const downloaded = new Set()
+  await page('page: game home', `/games/${gameId}`, downloaded)
   await rpc('rpc: get_public_game_manifest', 'get_public_game_manifest', { p_game_id: gameId })
   for (const lessonId of lessonIds.slice(0, lessonsPerStudent)) {
     await think()
-    await page('page: lesson', `/games/${gameId}/lessons/${lessonId}`)
+    await page('page: lesson', `/games/${gameId}/lessons/${lessonId}`, downloaded)
     await rpc('rpc: get_public_game_manifest', 'get_public_game_manifest', { p_game_id: gameId })
     for (let attempt = 0; attempt < 2; attempt++) {
       await think()

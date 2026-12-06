@@ -18,7 +18,7 @@ node loadtest/class-simulation.mjs --game <digital_games.id> --students 50
 | `--lessons` | 3 | 每人玩幾關 |
 | `--think` | `1000-4000` | 每個動作之間停多久（毫秒）；`0` 代表不停頓（最壞情況） |
 | `--spread` | 0 | 學生在多少毫秒內陸續進來；0 代表同一秒全部進來 |
-| `--assets` | 關 | 也下載頁面的程式檔與樣式（第一次進站、沒有快取） |
+| `--assets` | 關 | 也下載頁面 HTML 直接引用的程式檔與樣式（模擬第一次進站；每個學生各自快取，換頁不重複下載）。之後才動態載入的程式（例如 3D 島嶼）不在內，實際下載量會再多一些 |
 | `--site` | `https://www.mindaitutor.com` | 遊戲網址 |
 
 設定 `LOADTEST_JSON=<檔案>` 會另外輸出 JSON 結果。
