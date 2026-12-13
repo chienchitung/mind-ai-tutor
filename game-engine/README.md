@@ -53,10 +53,26 @@
   - 沒有設定時，依序看 `lessons.metadata.game_role`、`game_number`、`card_description`。
   - 沒有任何一關是 `final` 時，最後一關就是最終挑戰。
 - **視覺樣板（`theme.template`）**：
-  - 共 6 種：`discovery`（預設）、`neo-brutal`、`arcade`、`forest-camp`、`arcane-archive`、`orbital-lab`。
-  - 只改外觀，關卡、評分、進度、紀錄都不受影響。
+  - 八種樣板各有專屬的 3D 地圖配樂。關卡、評分、進度、紀錄都不受影響。
   - 未知的值會退回 `discovery`（`gameVisualTemplate()`）。
   - 樣板的 CSS 都限定在 `.quest-shell` 底下。
+
+## 3D 地圖配樂
+
+點「配樂」才會下載並循環播放當前樣板的曲目。初始音量為 35%，之後沿用這台裝置上次設定的音量。切到背景會暫停，回到分頁會接續播放。手動暫停後必須再次點選才會播放。切換路線圖或進入關卡會停止音樂。
+
+| 樣板 | `theme.template` | 曲名 | 編曲 |
+| --- | --- | --- | --- |
+| 探索基地 | `discovery` | 海風領航 | 木管與木琴輪流帶出旋律，吉他在弱拍伴奏 |
+| 玩色積木 | `neo-brutal` | 拼拼跳跳 | 切分貝斯、木塊敲擊和短促的撥弦 |
+| 午夜電玩 | `arcade` | 霓虹接力 | 方波主旋律、快速琶音和半速鼓點間奏 |
+| 森林營地 | `forest-camp` | 松針小徑 | 三拍子指彈吉他與長笛 |
+| 魔法典藏 | `arcane-archive` | 星圖密語 | 小調圓舞曲，鐘琴與豎琴交織 |
+| 星際艙室 | `orbital-lab` | 失重軌道 | 長音合成器、玻璃音色和延遲回聲 |
+| 城市街區 | `city-district` | 午後轉乘 | 電鋼琴、顫音琴與搖擺節奏 |
+| 故事展館 | `story-gallery` | 畫框裡的信 | 柔和鋼琴與低音弦樂 |
+
+曲目為原創合成音樂。更換曲目時，請更新 `public/island/music/<template>.mp3` 與 `src/components/island/IslandMusic.tsx` 的曲名。音檔需可循環，建議整體響度約 −18 LUFS，以維持各樣板的音量一致。
 
 ## 學生身分、作答與紀錄
 

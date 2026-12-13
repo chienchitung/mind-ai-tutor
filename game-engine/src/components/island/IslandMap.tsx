@@ -11,6 +11,7 @@ import { canEnterLesson } from '../../lib/mission'
 import { experienceForTemplate } from '../../lib/template-experience'
 import { ISLAND_THEMES } from '../../lib/island/themes'
 import { regionOf } from '../../lib/island/layout'
+import { IslandMusic } from './IslandMusic'
 import type { IslandMarkerPreviewSource, IslandSceneStop } from './IslandScene'
 import { readSeenStop, rememberSeenStop, unlockFrom } from '../../lib/island/celebration'
 import { islandSummary, stopForKey } from '../../lib/island/keyboard'
@@ -133,7 +134,7 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
         return
       }
       if (event.key !== 'Tab') return
-      const controls = Array.from(mapRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], select, [tabindex="0"]') ?? [])
+      const controls = Array.from(mapRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], select, input, [tabindex="0"]') ?? [])
         .filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0)
       const first = controls[0], last = controls[controls.length - 1]
       const active = document.activeElement
@@ -293,6 +294,19 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
     role={fullscreen === 'viewport' ? 'dialog' : undefined}
     aria-modal={fullscreen === 'viewport' ? true : undefined}
     aria-label={fullscreen === 'viewport' ? `全螢幕${mapTitle}` : undefined}>
+    <div className="island-actions">
+      <IslandMusic key={template} template={template} />
+      {fullscreen && <button type="button" className="island-control" aria-label="回到目前關卡"
+        disabled={!sceneReady} onClick={() => moveTo(reachedTo)}>
+        <LocateFixed size={18} aria-hidden="true" />
+      </button>}
+      <button type="button" className="island-control island-fullscreen" onClick={() => void toggleFullscreen()}
+        aria-label={fullscreen ? `退出${mapName}全螢幕` : `全螢幕顯示${mapName}`}>
+        {fullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
+        <span>{fullscreen ? '退出全螢幕' : '全螢幕'}</span>
+      </button>
+      <IslandHint fullscreen={Boolean(fullscreen)} name={mapName} />
+    </div>
     <div className="island-stage" role="group" aria-label={mapTitle} aria-describedby={summaryId}
       onPointerDown={event => {
         if (preview?.source === 'touch' && event.target instanceof Node && !preview.marker.contains(event.target)) setPreview(null)
@@ -312,12 +326,6 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
             reduceMotion={env.reduceMotion} compact={env.compact} />
         </Suspense>
       </IslandBoundary>
-      <button type="button" className="island-control island-fullscreen" onClick={() => void toggleFullscreen()}
-        aria-label={fullscreen ? `退出${mapName}全螢幕` : `全螢幕顯示${mapName}`}>
-        {fullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
-        <span>{fullscreen ? '退出全螢幕' : '全螢幕'}</span>
-      </button>
-      <IslandHint fullscreen={Boolean(fullscreen)} name={mapName} />
       {preview && previewStop && <IslandPreviewCard id={tooltipId} marker={preview.marker}>
         <div className="island-marker-preview-heading">
           <span className="quest-kicker">{previewStop.label}</span>
@@ -359,8 +367,8 @@ export function IslandMap({ template, gameId, lessons, completedLessons, signedI
         <div className="island-card-footer">
           <span className="quest-status">{status}</span>
           <div className="island-card-actions">
-            {sceneReady && selected <= reachedTo && <button type="button" className="island-control"
-              aria-disabled={selected === movement.to} onClick={() => { if (selected !== movement.to) moveTo(selected) }}>前往此關</button>}
+            {sceneReady && selected <= reachedTo && selected !== movement.to && <button type="button" className="island-control"
+              onClick={() => moveTo(selected)}>前往此關</button>}
             {unlocked
               ? <Link href={href(lesson.lesson_id)} onNavigate={exitFullscreen} className="quest-stop-link">{done ? '再看一次' : active ? '開始任務' : '進入任務'}<ChevronRight className="quest-direction-icon" size={16} aria-hidden="true" /></Link>
               : <span className="quest-lock"><LockKeyhole size={14} aria-hidden="true" />{lockReason}</span>}

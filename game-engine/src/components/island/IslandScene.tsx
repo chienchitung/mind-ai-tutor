@@ -202,6 +202,22 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
       : Math.max(label.y, land.spots[i].y + PLAYER_HEIGHT + clearance)
     return new THREE.Vector3(label.x, y, label.z)
   }), [route, land, layout, stops])
+  // On a phone, a neighbour can project directly over the player's tap target.
+  // Keep the player anchored and nudge only nearby labels in screen space.
+  const spaceBadge = useMemo(() => {
+    const point = new THREE.Vector3(), target = new THREE.Vector3()
+    return (object: THREE.Object3D, camera: THREE.Camera, size: { width: number; height: number }) => {
+      point.setFromMatrixPosition(object.matrixWorld).project(camera)
+      target.copy(raisedLabels[walkTo]).project(camera)
+      const x = (1 + point.x) * size.width / 2, y = (1 - point.y) * size.height / 2
+      const dx = (point.x - target.x) * size.width / 2, dy = (target.y - point.y) * size.height / 2
+      const distance = Math.hypot(dx, dy)
+      const gap = 44 - distance
+      if (gap <= 0) return [x, y]
+      if (distance < 1) return [x, y - 44]
+      return [x + dx * gap / distance, y + dy * gap / distance]
+    }
+  }, [raisedLabels, walkTo])
   const badgeHeights = useMemo(() => raisedLabels.map((label, i) => label.y - land.spots[i].y), [raisedLabels, land])
   const framing = useMemo(() => {
     const visible = regionsInUse(stops.length)
@@ -318,7 +334,8 @@ function World({ template, stops, selected, movement, reachedTo, onSelect, onAct
     {route.labels.map((position, i) => {
       const stop = stops[i]
       if (compact && !markerPreview && Math.abs(i - reachedTo) > 1 && i !== selected && i !== walkTo) return null
-      return <Html key={i} position={i === walkTo ? raisedLabels[i] : position} center zIndexRange={[30, 0]}>
+      return <Html key={i} position={i === walkTo ? raisedLabels[i] : position} center zIndexRange={[30, 0]}
+        calculatePosition={compact && i !== walkTo ? spaceBadge : undefined}>
         <button type="button" ref={el => { badges.current[i] = el }} tabIndex={i === selected ? 0 : -1}
           className={`island-badge is-${stop.status}${stop.final ? ' is-final' : ''}${i === selected ? ' is-selected' : ''}${arrived && i === celebrate ? ' is-unlocked' : ''}`}
           aria-label={stop.ariaLabel} aria-pressed={i === selected}
