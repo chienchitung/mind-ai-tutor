@@ -12,7 +12,7 @@
 | `/games/<gameId>/lessons/<lessonId>` | 關卡：任務挑戰、學習資料、AI 助教 Ellis |
 | `?assignment=<id>` | 班級專屬連結：學習紀錄與排行榜歸到該班級（`game_assignments`） |
 | `/games/api/chat` | AI 助教的伺服器端 API（Gemini），有來源檢查與每台裝置每日提問上限 |
-| `/games`、`/games/lessons/<id>` | 最早的 Excel Master 舊版入口，保留相容 |
+| `/games`、`/games/lessons/<id>` | 最早的 Excel Master 舊版網址，導向 Excel Master 遊戲的對應網址 |
 | `/games/visual-qa` | 只在 `VISUAL_QA=1` 時存在，給 CI 截圖用 |
 
 ## 遊戲設定
@@ -98,8 +98,7 @@
 ```
 src/
 ├── app/
-│   ├── [gameId]/            # 遊戲首頁與關卡（共用 app/page.tsx、app/lessons/[id]/page.tsx）
-│   ├── lessons/[id]/        # 關卡頁本體（也是舊版入口）：狀態、作答、AI 對話的傳送與儲存
+│   ├── [gameId]/            # 遊戲首頁（GameHome.tsx）與關卡（lessons/[id]/LessonPage.tsx：狀態、作答、AI 對話的傳送與儲存）
 │   ├── api/chat/            # AI 助教 API
 │   └── visual-qa/           # CI 截圖用的示範頁
 ├── components/

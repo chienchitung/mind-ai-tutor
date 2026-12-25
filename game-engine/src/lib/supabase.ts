@@ -159,18 +159,6 @@ export interface LeaderboardStats {
   rankings: { student_id: string, student_name: string, completion_time_string: string, rank: number }[];
 }
 
-export interface LessonOrderMapping {
-  id: string;
-  created_at: string;
-  user_id: string;
-  game_id: string;
-  mapping: {
-    number: number;
-    lesson_id: string;
-    genially_link?: string;
-  }[];
-}
-
 export interface ChatMessageRecord {
   id?: string;
   /** Null for a message saved as sent, before the lesson is completed (see attachLessonChatMessages) */
@@ -430,60 +418,6 @@ export async function getLeaderboardStats(gameId?: string, assignmentId?: string
   };
 }
 
-export async function getLessonOrderMappings(): Promise<LessonOrderMapping[]> {
-  try {
-    const { data, error } = await supabase
-      .from('lesson_order_mappings')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(1);
-
-    if (error) {
-      console.error('Error fetching lesson order mappings:', error);
-      throw error;
-    }
-
-    // Ensure each mapping has the correct structure
-    if (data && data.length > 0) {
-      // Make sure mapping is parsed as an array
-      const parsedData = data.map(item => {
-        let mapping = item.mapping;
-        
-        // If mapping is a string, parse it
-        if (typeof mapping === 'string') {
-          try {
-            mapping = JSON.parse(mapping);
-          } catch (e) {
-            console.error('Error parsing mapping JSON:', e);
-            mapping = [];
-          }
-        }
-        
-        // Ensure number is a number type
-        const validMapping = Array.isArray(mapping) 
-          ? mapping.map(m => ({
-              number: typeof m.number === 'string' ? parseInt(m.number, 10) : m.number,
-              lesson_id: m.lesson_id,
-              genially_link: m.genially_link
-            }))
-          : [];
-        
-        return {
-          ...item,
-          mapping: validMapping
-        };
-      });
-      
-      return parsedData;
-    }
-
-    return data || [];
-  } catch (error) {
-    console.error('Error in getLessonOrderMappings:', error);
-    return [];
-  }
-}
-
 // Function to save chat messages to Supabase
 export async function saveChatMessage(message: Omit<ChatMessageRecord, 'id'>) {
   try {
@@ -590,30 +524,6 @@ export async function getLearningRecordId(studentId: string, lessonId: string, g
     console.error('Error in getLearningRecordId:', error instanceof Error ? error.message : JSON.stringify(error));
     return null;
   }
-}
-
-export interface PublicLesson {
-  id: string
-  /** Exercises with their question only: answers are checked on the server (checkLessonAnswer) */
-  practice_exercises: unknown
-  genially_link: string | null
-  markdown_content: string | null
-  teaching_content?: string | null
-  learning_flow?: string | null
-  challenge_type?: string | null
-}
-
-/**
- * One lesson's student-facing content, for the original Excel route (no game in the URL). Only
- * lessons that are part of an active game; never the answers.
- */
-export async function getPublicLesson(lessonId: string): Promise<PublicLesson | null> {
-  const { data, error } = await supabase.rpc('get_public_lesson', { p_lesson_id: lessonId })
-  if (error) {
-    console.error('Error fetching lesson:', error.message || JSON.stringify(error))
-    return null
-  }
-  return (data as PublicLesson | null) ?? null
 }
 
 export interface AnswerCheck {

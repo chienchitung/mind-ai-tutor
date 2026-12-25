@@ -1,4 +1,4 @@
-import LessonPage from '@/app/lessons/[id]/page'
+import LessonPage from './LessonPage'
 
 export default async function GameLessonPage({
   params,

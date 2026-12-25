@@ -13,6 +13,9 @@ const scriptSource = process.env.NODE_ENV === 'development'
   ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
   : "script-src 'self' 'unsafe-inline'";
 
+// digital_games.id of Excel Master in production: where the old gameless Excel URLs now go
+const LEGACY_EXCEL_GAME_ID = '0baf6bcc-74e0-4305-b65e-43adf94f4ba3';
+
 const nextConfig: NextConfig = {
   // Note: To ignore ESLint errors during builds, use: next build --no-lint
 
@@ -33,8 +36,7 @@ const nextConfig: NextConfig = {
   // Lets mindaitutor.com/games/* reverse-proxy to this deployment (see the
   // matching rewrite in the main app's next.config.ts) without its own
   // /_next/* asset paths colliding with the main app's. Every route in this
-  // app is now served under /games as a result - app/page.tsx (legacy,
-  // gameId-less) becomes /games, app/lessons/[id] becomes /games/lessons/[id].
+  // app is now served under /games as a result - app/[gameId] becomes /games/<gameId>.
   basePath: '/games',
 
   experimental: {
@@ -72,9 +74,16 @@ const nextConfig: NextConfig = {
 
   async redirects() {
     return [
-      // Preserve bookmarks to this deployment's own pre-basePath URLs.
-      { source: '/', destination: '/games', basePath: false, permanent: false },
-      { source: '/lessons/:path*', destination: '/games/lessons/:path*', basePath: false, permanent: false },
+      // The original Excel route (/games, /games/lessons/<id>) had no game id and ran on a
+      // hard-coded lesson list. Excel Master is now a regular digital game: old links and
+      // bookmarks open it instead. Query strings (e.g. ?assignment=) carry over.
+      { source: '/', destination: `/${LEGACY_EXCEL_GAME_ID}`, permanent: false },
+      { source: '/lessons', destination: `/${LEGACY_EXCEL_GAME_ID}`, permanent: false },
+      { source: '/lessons/:id', destination: `/${LEGACY_EXCEL_GAME_ID}/lessons/:id`, permanent: false },
+      // This deployment's own pre-basePath URLs
+      { source: '/', destination: `/games/${LEGACY_EXCEL_GAME_ID}`, basePath: false, permanent: false },
+      { source: '/lessons', destination: `/games/${LEGACY_EXCEL_GAME_ID}`, basePath: false, permanent: false },
+      { source: '/lessons/:id', destination: `/games/${LEGACY_EXCEL_GAME_ID}/lessons/:id`, basePath: false, permanent: false },
     ];
   },
 };

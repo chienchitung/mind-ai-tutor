@@ -63,7 +63,7 @@ flowchart LR
   - `/games/[gameId]`：遊戲首頁，3D 島嶼地圖或路線圖。
   - `/games/[gameId]/lessons/[lessonId]`：關卡。
   - `?assignment=<id>`：班級專屬連結，學習紀錄會歸到那個班級。
-  - `/games` 與 `/games/lessons/[id]`：最早的 Excel Master 舊版入口，保留相容。
+  - `/games` 與 `/games/lessons/[id]`：最早的 Excel Master 舊版網址，現在導向 Excel Master 數位遊戲的網址（`game-engine/next.config.ts` 的 redirects）。
 - **遊戲內容**：讀 `get_public_game_manifest(gameId)`，只回傳啟用中遊戲的關卡，順序依 `digital_games.lesson_ids`。練習題只有題目，**不含答案和解析**。
 - **作答**：送出時呼叫 `check_lesson_answer`，在伺服器上比對答案。答對才回傳解析；答錯後學生要求看解答時也會給，但最終挑戰永遠不給。答案從不離開資料庫。
 - **學生身分**：
@@ -84,7 +84,7 @@ flowchart LR
 
 1. **老師（登入）**：RLS 限制只能讀寫自己的資料。加入工作區後，可以讀寫 `team_id` 屬於該工作區的資料，見 [`team-workspace-design.md`](./team-workspace-design.md)。管理員（`is_admin()`）能讀全部學習紀錄。
 2. **學生和匿名訪客（公開金鑰）**：**不能直接讀任何老師的資料表**。只能透過 `SECURITY DEFINER` 函式（RPC）存取，每支函式自己檢查範圍，例如：
-   - 讀遊戲：`get_public_game_manifest`、`get_public_lesson`（只回傳啟用中的遊戲，不含答案）。
+   - 讀遊戲：`get_public_game_manifest`（只回傳啟用中的遊戲，不含答案）。
    - 作答：`check_lesson_answer`。
    - 進度與排名：`get_student_completed_lessons`、`get_*_leaderboard`、`get_*_player_rank`（需要學生的名冊 ID）。
    - 即時課堂：`get_live_*`、`submit_live_question`、`cast_live_poll_vote`。
