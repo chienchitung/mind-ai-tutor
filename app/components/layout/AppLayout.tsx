@@ -109,7 +109,6 @@ export function AppLayout({ children }: AppLayoutProps) {
         const { data: { user } } = await supabase.auth.getUser();
         
         if (!user) {
-          console.log('No authenticated user found, redirecting to login');
           toast({
             title: t('authentication_required'),
             description: t('please_sign_in_to_access_page'),

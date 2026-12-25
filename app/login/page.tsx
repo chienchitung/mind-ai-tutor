@@ -130,9 +130,6 @@ export default function LoginPage() {
         throw error;
       }
       
-      // 記錄重定向 URL 並提示用戶正在重定向
-      console.log('Google sign in initiated, redirect URL:', data?.url);
-      
       // 顯示轉場提示，避免使用者覺得頁面凍結
       toast({
         title: t('redirecting_to_google'),

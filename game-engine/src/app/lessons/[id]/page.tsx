@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { State, type ChatMessage } from '@/types/lesson'
 import { getProgress, updateLessonProgress, wholeGameTimeKnown } from '@/lib/progress'
-import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, getPublicLesson, checkLessonAnswer, ANSWER_CHECK_UNAVAILABLE, type AnswerCheck, type PublicLesson } from '@/lib/supabase'
+import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, getPublicLesson, checkLessonAnswer, type AnswerCheck, type PublicLesson } from '@/lib/supabase'
 import { MentorAvatar } from '@/components/MentorAvatar'
 import { LessonAnswer, LessonDiscussion, LessonMarkdown, ChallengeHeading } from '@/components/LessonChallenge'
 import { DISCUSSION_RESPONSE_MAX_LENGTH, interactiveMaterialUrl, introMentorPrompts, lessonStage, lessonTabs, mentorGreeting, mentorPrompts, readLearningFlow, readLessonChallengeType } from '@/lib/lesson-presentation'
@@ -151,8 +151,7 @@ export default function ExcelLearningPlatform({
   });
   const [isExpanded, setIsExpanded] = useState(false);
   // Exercises arrive with their question only: answers are checked on the server (checkLessonAnswer)
-  // (answer/explanation only arrive from a database without migration 20261129150000)
-  const [exercisesData, setExercisesData] = useState<Array<{question: string, answer?: string, explanation?: string}>>([]);
+  const [exercisesData, setExercisesData] = useState<Array<{question: string}>>([]);
   const [currentExplanation, setCurrentExplanation] = useState<string | null>(null);
   const [checkingAnswer, setCheckingAnswer] = useState(false);
   const answerInFlight = useRef(false);
@@ -460,16 +459,8 @@ export default function ExcelLearningPlatform({
     saveInitialMessage();
   }, [chatLog, lessonState.currentLesson, currentLesson?.title, currentLesson?.mission?.mentorMessage, mentor.name, mentor.greetingLead]);
 
-  // Checks an answer on the server. Until the database has check_lesson_answer, the exercises
-  // still carry their answers and the answer is compared here, as before.
-  const checkAnswer = async (lessonId: string, answer: string, reveal = false): Promise<AnswerCheck | null> => {
-    const check = await checkLessonAnswer(gameId, lessonId, answer, reveal);
-    if (check !== ANSWER_CHECK_UNAVAILABLE) return check;
-    const exercise = exercisesData[0];
-    if (typeof exercise?.answer !== 'string') return null;
-    const correct = answer.trim().toLowerCase() === exercise.answer.trim().toLowerCase();
-    return { correct, explanation: correct || (reveal && !isFinalLesson(lessonId)) ? exercise.explanation ?? null : null };
-  };
+  const checkAnswer = (lessonId: string, answer: string, reveal = false): Promise<AnswerCheck | null> =>
+    checkLessonAnswer(gameId, lessonId, answer, reveal);
 
   const completeLesson = async (lessonId: string, attempts: number, response?: string) => {
     const now = new Date();

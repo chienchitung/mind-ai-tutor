@@ -347,26 +347,6 @@ export async function saveGuestChatMessage(message: GuestChatMessage) {
   }
 }
 
-export async function getLeaderboard(gameId?: string, assignmentId?: string | null): Promise<LeaderboardEntry[]> {
-  const { data, error } = gameId
-    ? await supabase.rpc('get_public_assignment_leaderboard', {
-        p_game_id: gameId,
-        p_game_assignment_id: assignmentId ?? getStoredGameAssignmentId(gameId),
-      })
-    : await supabase.rpc('get_public_game_leaderboard', { p_game_id: null });
-
-  if (error) {
-    console.error('Error fetching leaderboard:', error)
-    throw error
-  }
-
-  return data || []
-}
-
-interface ScoreRecord {
-  student_id: string;
-  completion_time_seconds: number;
-}
 
 export async function getPlayerRank(student_id: string, gameId?: string, assignmentId?: string | null): Promise<number> {
   if (!hasLinkedStudent(gameId)) return 0;
@@ -629,22 +609,6 @@ export interface PublicLesson {
  */
 export async function getPublicLesson(lessonId: string): Promise<PublicLesson | null> {
   const { data, error } = await supabase.rpc('get_public_lesson', { p_lesson_id: lessonId })
-  // PGRST202: before migration 20261129150000 the function doesn't exist, but the table is readable
-  if (error?.code === 'PGRST202') {
-    const { data: row } = await supabase
-      .from('lessons')
-      .select('id, practice_exercises, genially_link, markdown_content, teaching_content, metadata')
-      .eq('id', lessonId)
-      .maybeSingle()
-    if (!row) return null
-    const { metadata, ...lesson } = row
-    const settings = metadata as Record<string, unknown> | null
-    return {
-      ...lesson,
-      learning_flow: typeof settings?.learning_flow === 'string' ? settings.learning_flow : null,
-      challenge_type: typeof settings?.challenge_type === 'string' ? settings.challenge_type : null,
-    }
-  }
   if (error) {
     console.error('Error fetching lesson:', error.message || JSON.stringify(error))
     return null
@@ -659,29 +623,23 @@ export interface AnswerCheck {
   explanation: string | null
 }
 
-/** The database doesn't have check_lesson_answer yet (before migration 20261129150000 is applied). */
-export const ANSWER_CHECK_UNAVAILABLE = 'unavailable' as const
-
 /**
  * Checks a student's answer to a lesson's exercise on the server, where the answer stays.
  * With `reveal`, asks for the explanation without a right answer (the "直接看解答" button).
- * Returns null when the server could not be reached, and ANSWER_CHECK_UNAVAILABLE before the
- * database has the function.
+ * Returns null when the server could not be reached.
  */
 export async function checkLessonAnswer(
   gameId: string | null | undefined,
   lessonId: string,
   answer: string,
   reveal = false,
-): Promise<AnswerCheck | typeof ANSWER_CHECK_UNAVAILABLE | null> {
+): Promise<AnswerCheck | null> {
   const { data, error } = await supabase.rpc('check_lesson_answer', {
     p_game_id: gameId ?? null,
     p_lesson_id: lessonId,
     p_answer: answer,
     p_reveal: reveal,
   })
-  // PGRST202: no such function
-  if (error?.code === 'PGRST202') return ANSWER_CHECK_UNAVAILABLE
   if (error || !data) {
     console.error('Error checking answer:', error?.message || 'no result')
     return null
@@ -694,23 +652,3 @@ export async function checkLessonAnswer(
   }
 }
 
-// Function to get all Genially links for all lessons
-export async function getAllGeniallyLinks(): Promise<Map<string, string>> {
-  try {
-    const mappingsData = await getLessonOrderMappings();
-    const geniallyLinks = new Map<string, string>();
-    
-    if (mappingsData.length > 0 && mappingsData[0].mapping && mappingsData[0].mapping.length > 0) {
-      mappingsData[0].mapping.forEach(m => {
-        if (m.lesson_id && m.genially_link) {
-          geniallyLinks.set(m.lesson_id, m.genially_link);
-        }
-      });
-    }
-    
-    return geniallyLinks;
-  } catch (error) {
-    console.error('Error getting all Genially links:', error instanceof Error ? error.message : JSON.stringify(error));
-    return new Map<string, string>();
-  }
-}
