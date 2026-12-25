@@ -150,18 +150,7 @@ export default function DigitalGamesPage() {
         throw error;
       }
 
-      // 2. 同步刪除對應的 lesson_order_mapping 記錄
-      const { error: mappingError } = await supabaseWithTypes
-        .from("lesson_order_mappings")
-        .delete()
-        .eq("game_id", gameId)
-        .eq("user_id", user.id);
-
-      if (mappingError) {
-        console.error("Error deleting lesson order mapping:", mappingError);
-      }
-
-      // 3. 更新本地狀態
+      // 2. 更新本地狀態
       setDigitalGames((prev) => prev.filter((game) => game.id !== gameId));
       setDeleteTarget(null);
 

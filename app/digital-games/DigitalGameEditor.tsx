@@ -23,10 +23,6 @@ import { useLanguage } from "@/app/contexts/LanguageContext";
 import { useTranslation } from "@/lib/translations";
 import { LessonOrderManager, type LessonOverride } from "@/components/lessons/LessonOrderManager";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
-import {
-  createMappingFromOrder,
-  updateLessonOrderMapping,
-} from "@/lib/lessonOrderUtils";
 import { EditorWorkspace } from '@/components/layout/EditorWorkspace';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { GameCoverInput } from '@/components/GameCoverInput';
@@ -221,7 +217,6 @@ export default function DigitalGameEditor({
         },
       };
 
-      const currentMapping = createMappingFromOrder(selectedLessons);
       const savedGame = await saveWithGameCover(
         supabaseClient, user.id, coverFile, values.thumbnailUrl || '',
         async thumbnailUrl => {
@@ -241,9 +236,6 @@ export default function DigitalGameEditor({
       );
       setCoverFile(null);
       setCoverEditing(false);
-      if (selectedLessons.length > 0) {
-        await updateLessonOrderMapping(supabaseWithTypes, user.id, savedGame.id, currentMapping);
-      }
       toast({ title: t('success'), description: currentEditingGameId ? t('game_updated') : t('game_created') });
       onSaved(savedGame, !currentEditingGameId);
     } catch (error: any) {

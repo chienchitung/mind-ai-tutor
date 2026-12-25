@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef } from "react"
 import { Check, KeyRound, Trophy, UserRound } from "lucide-react"
 import { QuestHome } from "@/components/QuestHome"
-import { lessons as legacyLessons } from '@/data/lessons'
 import { fileProgressUnder, getProgress, mergeCompletedLessons, progressOwner, resetProgress } from '@/lib/progress'
 import { getPublicGameManifest } from '@/lib/game-manifest'
 import { claimAssignment, gameStorageKey, storageChangeConcerns } from '@/lib/game-storage'
@@ -11,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useRouter } from "next/navigation"
-import { getCompletedLessonIds, getLeaderboardStats, getPlayerRank, getLessonOrderMappings, verifyStudentLoginCode, type VerifiedStudent } from '@/lib/supabase'
+import { getCompletedLessonIds, getLeaderboardStats, getPlayerRank, verifyStudentLoginCode, type VerifiedStudent } from '@/lib/supabase'
 import { Lesson } from '@/types/lesson'
 import type { GameDefinition } from '@/types/game'
 import { gameVisualTemplate } from '@/lib/mission'
@@ -28,7 +27,7 @@ interface ProgressData {
   dailyProgress: number;
 }
 
-export default function HomePage({ gameId, assignmentId }: { gameId?: string; assignmentId?: string | null }) {
+export default function HomePage({ gameId, assignmentId }: { gameId: string; assignmentId?: string | null }) {
   const [progress, setProgress] = useState<ProgressData>({
     completedLessons: [],
     stars: 0,
@@ -77,76 +76,30 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
   const [gameDefinition, setGameDefinition] = useState<GameDefinition | null>(null);
 
   // Add state for mapped lessons
-  const [mappedLessons, setMappedLessons] = useState<Lesson[]>(gameId ? [] : legacyLessons);
+  const [mappedLessons, setMappedLessons] = useState<Lesson[]>([]);
   // On the plain link, the class link a roster code resolved to (reset when the URL changes)
   const resolvedAssignment = useRef<string | null>(null);
   const storageKey = (key: string) => gameStorageKey(gameId, key);
   // No leading /games here - basePath already adds it to every next/link href
   // and router.push() call.
   const lessonHref = (lessonId: string, resolvedAssignmentId?: string | null) =>
-    gameId
-      ? `/${gameId}/lessons/${lessonId}${resolvedAssignmentId || assignmentId ? `?assignment=${encodeURIComponent(resolvedAssignmentId || assignmentId || '')}` : ''}`
-      : `/lessons/${lessonId}`;
+    `/${gameId}/lessons/${lessonId}${resolvedAssignmentId || assignmentId ? `?assignment=${encodeURIComponent(resolvedAssignmentId || assignmentId || '')}` : ''}`;
   
   useEffect(() => {
     resolvedAssignment.current = null;
     const fetchProgressAndMappings = async () => {
       try {
         setLoadError(null);
-        let activeLessons: Lesson[] = [];
-        let manifestRewards: GameDefinition['settings']['rewards'];
-
-        if (gameId) {
-          claimAssignment(gameId, assignmentId ?? resolvedAssignment.current);
-          const manifest = await getPublicGameManifest(gameId);
-          if (manifest.lessons.length === 0) {
-            throw new Error('這款遊戲尚未設定任何關卡');
-          }
-          setGameDefinition(manifest);
-          manifestRewards = manifest.settings.rewards;
-          activeLessons = manifest.lessons;
-          setMappedLessons(activeLessons);
-        } else {
-          // Legacy route compatibility. New games use digital_games.lesson_ids
-          // as the single source of truth through getPublicGameManifest().
-          const mappingsData = await getLessonOrderMappings();
-        
-          if (mappingsData.length > 0 && mappingsData[0].mapping && mappingsData[0].mapping.length > 0) {
-          
-          // Create mappings in both directions
-          const numberToLessonId: {[key: number]: string} = {};
-          const lessonIdToNumber: {[key: string]: number} = {};
-          
-          // Process the mapping data
-          mappingsData[0].mapping.forEach(item => {
-            if (item.number && item.lesson_id) {
-              numberToLessonId[item.number] = item.lesson_id;
-              lessonIdToNumber[item.lesson_id] = item.number;
-            }
-          });
-          
-          // Map the lessons using the number property
-            const mappedLessonsData = legacyLessons.map(lesson => {
-            // Find if there's a mapping for this lesson number
-            const mappedLessonId = numberToLessonId[lesson.number];
-            
-            // If there's a mapping, use the mapped lesson_id
-            return mappedLessonId 
-              ? { ...lesson, lesson_id: mappedLessonId } 
-              : lesson;
-          });
-          
-          // Ensure they're sorted by number
-          mappedLessonsData.sort((a, b) => a.number - b.number);
-
-            activeLessons = mappedLessonsData;
-            setMappedLessons(mappedLessonsData);
-          } else {
-            activeLessons = [...legacyLessons].sort((a, b) => a.number - b.number);
-            setMappedLessons(activeLessons);
-          }
+        claimAssignment(gameId, assignmentId ?? resolvedAssignment.current);
+        const manifest = await getPublicGameManifest(gameId);
+        if (manifest.lessons.length === 0) {
+          throw new Error('這款遊戲尚未設定任何關卡');
         }
-        
+        setGameDefinition(manifest);
+        const manifestRewards = manifest.settings.rewards;
+        const activeLessons = manifest.lessons;
+        setMappedLessons(activeLessons);
+
         // Fetch progress
         const savedProgress = getProgress(gameId, activeLessons[0]?.lesson_id);
         const savedStudentId = localStorage.getItem(storageKey('student_id'));
@@ -157,15 +110,12 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
           ...savedProgress,
         }));
         // A signed-in student's route also includes what they completed on other computers
-        if (gameId) {
-          const lessonsNow = activeLessons;
-          const restore = restoreOptions(manifestRewards, lessonsNow);
-          getCompletedLessonIds(gameId).then(completed => {
-            if (!completed?.length) return;
-            const merged = mergeCompletedLessons(completed, restore, gameId, lessonsNow[0]?.lesson_id);
-            if (merged) setProgress(prev => ({ ...prev, ...merged }));
-          }).catch(error => console.error('Failed to restore progress:', error));
-        }
+        const restore = restoreOptions(manifestRewards, activeLessons);
+        getCompletedLessonIds(gameId).then(completed => {
+          if (!completed?.length) return;
+          const merged = mergeCompletedLessons(completed, restore, gameId, activeLessons[0]?.lesson_id);
+          if (merged) setProgress(prev => ({ ...prev, ...merged }));
+        }).catch(error => console.error('Failed to restore progress:', error));
         setHasStudentId(!!savedStudentId);
         setIsGuest(!!savedStudentId && !localStorage.getItem(storageKey('student_ref_id')));
         setActiveStudentName(localStorage.getItem(storageKey('student_name')));
@@ -199,7 +149,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     // Another tab of this game on another class link may have taken the shared assignment
     // pointer: take it back when this one is in front again
     const handleVisible = () => {
-      if (gameId && document.visibilityState === 'visible') claimAssignment(gameId, assignmentId ?? resolvedAssignment.current);
+      if (document.visibilityState === 'visible') claimAssignment(gameId, assignmentId ?? resolvedAssignment.current);
     };
 
     window.addEventListener('storage', handleStorageChange);
@@ -283,7 +233,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     studentRefId: string | null,
     resolvedAssignmentId?: string | null,
   ) => {
-    if (gameId && resolvedAssignmentId) {
+    if (resolvedAssignmentId) {
       resolvedAssignment.current = resolvedAssignmentId;
       claimAssignment(gameId, resolvedAssignmentId);
     }
@@ -326,7 +276,7 @@ export default function HomePage({ gameId, assignmentId }: { gameId?: string; as
     // elsewhere (signed-in students only)
     const initialLessonId = mappedLessons[0]?.lesson_id;
     let studentProgress = getProgress(gameId, initialLessonId);
-    if (studentRefId && gameId) {
+    if (studentRefId) {
       const restore = restoreOptions(gameDefinition?.settings.rewards, mappedLessons);
       const completed = await getCompletedLessonIds(gameId);
       if (completed?.length) {

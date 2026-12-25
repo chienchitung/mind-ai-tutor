@@ -1,4 +1,4 @@
-import HomePage from '@/app/page'
+import HomePage from './GameHome'
 
 export default async function GamePage({
   params,

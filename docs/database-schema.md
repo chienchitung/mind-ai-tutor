@@ -28,7 +28,7 @@
 ### `lessons`
 老師建立的課程內容：標題、教學內容、練習題（題目、答案、解析）、Genially 連結等。數位遊戲的關卡內容就來自這張表。
 
-學生端不能直接讀這張表（`lessons_select_anon` 已由 migration `20261129150000` 移除）。學生只能透過 `get_public_game_manifest`／`get_public_lesson` 讀到**啟用中遊戲**的關卡，而且練習題只有題目；答案由 `check_lesson_answer` 在伺服器比對。
+學生端不能直接讀這張表（`lessons_select_anon` 已由 migration `20261129150000` 移除）。學生只能透過 `get_public_game_manifest` 讀到**啟用中遊戲**的關卡，而且練習題只有題目；答案由 `check_lesson_answer` 在伺服器比對。
 
 ### `events`
 老師個人的看板/行事曆任務（課程、工作坊、培訓、會議等），有狀態（待辦/進行中/完成）與優先度。
@@ -83,9 +83,6 @@
 
 ### `guest_play_stats`
 **訪客模式（沒有登入代碼）**的匿名遊戲統計，不含學生姓名/ID，只有遊戲建立者（老師）看得到，是 `learning_records`/`leaderboard` 的匿名對應版本。
-
-### `lesson_order_mappings`
-**舊版**的關卡順序對照表（JSON），只給最早的 Excel Master 入口相容用。新遊戲的關卡與順序以 `digital_games.lesson_ids` 為準，各關設定在 `digital_games.settings.lessonOverrides`。
 
 ### `game_chat_device_usage`
 Ellis AI 助教的**每裝置每日提問上限**防濫用計數，用瀏覽器產生的裝置 UUID 當 key，跟學生身份完全無關，單純防止單一瀏覽器洗版。上限數字存在 `game_chat_config`（見下方）。
@@ -146,7 +143,7 @@ Systeme.io 課程事件的原始紀錄（學生註冊課程／完成一堂課／
 
 | 用途 | 函式 |
 | --- | --- |
-| 讀遊戲 | `get_public_game_manifest`（啟用中遊戲的關卡，題目不含答案）、`get_public_lesson`（舊版入口用，同樣不含答案） |
+| 讀遊戲 | `get_public_game_manifest`（啟用中遊戲的關卡，題目不含答案） |
 | 作答 | `check_lesson_answer`（伺服器比對；答對或要求看解答時才回傳解析，最終挑戰不給） |
 | 學生身分 | `verify_student_login_code`、`verify_student_game_login_code`、`verify_student_assignment_login_code` |
 | 進度、紀錄 | `get_student_completed_lessons`、`get_latest_learning_record_id`、`get_latest_assignment_learning_record_id`、`increment_game_question_count`、`attach_lesson_chat_messages` |

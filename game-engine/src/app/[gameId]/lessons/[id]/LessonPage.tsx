@@ -6,15 +6,14 @@ import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Star, ChevronRight, ChevronLeft, FileSpreadsheet, Zap } from 'lucide-react'
-import { lessons as legacyLessons } from '@/data/lessons'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { State, type ChatMessage } from '@/types/lesson'
 import { getProgress, updateLessonProgress, wholeGameTimeKnown } from '@/lib/progress'
-import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, getPublicLesson, checkLessonAnswer, type AnswerCheck, type PublicLesson } from '@/lib/supabase'
+import { saveLearningRecord, saveLeaderboardEntry, saveGuestPlayStats, getPlayerRank, getLeaderboardStats, checkLessonAnswer, type AnswerCheck } from '@/lib/supabase'
 import { MentorAvatar } from '@/components/MentorAvatar'
 import { LessonAnswer, LessonDiscussion, LessonMarkdown, ChallengeHeading } from '@/components/LessonChallenge'
-import { DISCUSSION_RESPONSE_MAX_LENGTH, interactiveMaterialUrl, introMentorPrompts, lessonStage, lessonTabs, mentorGreeting, mentorPrompts, readLearningFlow, readLessonChallengeType } from '@/lib/lesson-presentation'
+import { DISCUSSION_RESPONSE_MAX_LENGTH, introMentorPrompts, lessonStage, lessonTabs, mentorGreeting, mentorPrompts } from '@/lib/lesson-presentation'
 import { attachLessonChatMessages, getLearningRecordId, getOrCreateQuestionCount, incrementQuestionCount, saveChatMessage, saveGuestChatMessage, hasLinkedStudent } from '@/lib/supabase'
 import { LessonChatLog, type LoggedMessage } from '@/lib/chat-log'
 import { getPublicGameManifest } from '@/lib/game-manifest'
@@ -44,7 +43,7 @@ export default function ExcelLearningPlatform({
   assignmentId,
 }: {
   params: Promise<{ id: string }>
-  gameId?: string
+  gameId: string
   assignmentId?: string | null
 }) {
   const resolvedParams = use(params);
@@ -52,8 +51,8 @@ export default function ExcelLearningPlatform({
   const visualTemplate = gameVisualTemplate(gameDefinition?.settings.theme);
   const mentor = mentorForTemplate(visualTemplate);
   const experience = experienceForTemplate(visualTemplate);
-  const [gameLoading, setGameLoading] = useState(Boolean(gameId));
-  const [gameLessons, setGameLessons] = useState<Lesson[]>(gameId ? [] : legacyLessons);
+  const [gameLoading, setGameLoading] = useState(true);
+  const [gameLessons, setGameLessons] = useState<Lesson[]>([]);
   const [gameLoadError, setGameLoadError] = useState<string | null>(null);
   const lessons = gameLessons;
   const storageKey = (key: string) => gameStorageKey(gameId, key);
@@ -86,15 +85,10 @@ export default function ExcelLearningPlatform({
   // No leading /games here - basePath already adds it to every next/link href
   // and router.push() call.
   const lessonHref = (lessonId: string) =>
-    gameId
-      ? `/${gameId}/lessons/${lessonId}${assignmentId ? `?assignment=${encodeURIComponent(assignmentId)}` : ''}`
-      : `/lessons/${lessonId}`;
-  const homeHref = gameId
-    ? `/${gameId}${assignmentId ? `?assignment=${encodeURIComponent(assignmentId)}` : ''}`
-    : '/';
+    `/${gameId}/lessons/${lessonId}${assignmentId ? `?assignment=${encodeURIComponent(assignmentId)}` : ''}`;
+  const homeHref = `/${gameId}${assignmentId ? `?assignment=${encodeURIComponent(assignmentId)}` : ''}`;
 
   useEffect(() => {
-    if (!gameId) return;
     claimAssignment(gameId, assignmentId ?? null);
     getPublicGameManifest(gameId)
       .then(manifest => {
@@ -113,7 +107,6 @@ export default function ExcelLearningPlatform({
   }, [gameId, assignmentId, resolvedParams.id]);
 
   useEffect(() => {
-    if (!gameId) return;
     // Another tab of this game on another class link may have taken the shared assignment
     // pointer: take it back when this one is in front again, so this lesson keeps its own sign-in
     const handleVisible = () => {
@@ -166,34 +159,17 @@ export default function ExcelLearningPlatform({
   // learning record when the lesson is completed (see lib/chat-log.ts)
   const [chatLog] = useState(() => new LessonChatLog());
 
-  const [legacyMaterials, setLegacyMaterials] = useState<{ id: string; lesson: PublicLesson | null } | null>(null);
-
-  // 修改 getLessonNumber 函數使用 lesson_id
-  const getLessonNumber = (lessonId: string): number => {
-    const configuredLesson = lessons.find(lesson => lesson.lesson_id === lessonId);
-    if (gameId) return configuredLesson?.number ?? 0;
-
-    // Direct mapping of lesson UUIDs to numbers
-    const lessonMapping: {[key: string]: number} = {
-      "a1b2c3d4-e5f6-47a8-9b0c-1d2e3f4a5b6c": 1, 
-      "b2c3d4e5-f6a7-58b9-ac0d-2e3f4a5b6c7d": 2, 
-      "d4e5f6a7-b8c9-7adb-ce2f-4a5b6c7d8e9f": 3, 
-      "c3d4e5f6-a7b8-69ca-bd1e-3f4a5b6c7d8e": 4, 
-      "e5f6a7b8-c9da-8bec-df3a-5b6c7d8e9f0a": 5
-    };
-    
-    // Return the mapped number or fallback to finding the lesson in the lessons array
-    return lessonMapping[lessonId] || configuredLesson?.number || 0;
-  };
+  const getLessonNumber = (lessonId: string): number =>
+    lessons.find(lesson => lesson.lesson_id === lessonId)?.number ?? 0;
 
   const isIntroLesson = (lessonId: string) => {
     const lesson = lessons.find(item => item.lesson_id === lessonId);
-    return lesson?.role === 'intro' || (!gameId && lesson?.number === 0);
+    return lesson?.role === 'intro';
   };
 
   const isFinalLesson = (lessonId: string) => {
     const lesson = lessons.find(item => item.lesson_id === lessonId);
-    return lesson?.role === 'final' || lesson?.isFinal === true || (!gameId && lesson?.number === 5);
+    return lesson?.role === 'final' || lesson?.isFinal === true;
   };
 
   // 修改 getNextLessonId 函數
@@ -214,18 +190,10 @@ export default function ExcelLearningPlatform({
       // 每次加載課程時都重置答案嘗試次數為0
       setAnswerAttempts(0);
       
-      // New game routes receive exercises in the safe public manifest. The
-      // direct lessons query remains only for the legacy Excel route.
+      // Exercises come with the public game manifest (questions only)
       const configuredLesson = lessons.find(lesson => lesson.lesson_id === currentLessonId);
-      let practiceExercises = configuredLesson?.practiceExercises;
-      let currentChallengeType = configuredLesson?.challengeType;
-
-      if (!gameId) {
-        const lesson = await getPublicLesson(currentLessonId);
-        if (!lesson) return;
-        practiceExercises = lesson.practice_exercises;
-        currentChallengeType = readLessonChallengeType(lesson.challenge_type);
-      }
+      const practiceExercises = configuredLesson?.practiceExercises;
+      const currentChallengeType = configuredLesson?.challengeType;
 
       if (practiceExercises) {
         const parsedExercises = typeof practiceExercises === 'string'
@@ -326,18 +294,6 @@ export default function ExcelLearningPlatform({
   }, [resolvedParams.id, showRewardDialog, fetchExercisesAndProgress, gameId, assignmentId]);
 
 
-  useEffect(() => {
-    const id = lessonState.currentLesson;
-    if (gameId || !id) return;
-    let active = true;
-    void getPublicLesson(id).then(lesson => {
-      if (active) setLegacyMaterials({ id, lesson });
-    }, () => {
-      if (active) setLegacyMaterials({ id, lesson: null });
-    });
-    return () => { active = false; };
-  }, [lessonState.currentLesson, gameId]);
-
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
       id: '1',
@@ -432,8 +388,7 @@ export default function ExcelLearningPlatform({
   const currentLessonIndex = lessons.findIndex(lesson => lesson.lesson_id === lessonState.currentLesson);
   const nextLesson = currentLessonIndex >= 0 ? lessons[currentLessonIndex + 1] : undefined;
   const promptOptions = isIntroLesson(lessonState.currentLesson) ? introMentorPrompts : mentorPrompts;
-  const legacy = legacyMaterials?.id === lessonState.currentLesson ? legacyMaterials : null;
-  const challengeType = gameId ? currentLesson?.challengeType : readLessonChallengeType(legacy?.lesson?.challenge_type);
+  const challengeType = currentLesson?.challengeType;
   const discussion = challengeType === 'discussion';
   const stage = lessonStage(wasCompletedOnEntry, lessonState.hasSubmitted, discussion || lessonState.isCorrect);
   const greeting = mentorGreeting(currentLesson?.title, currentLesson?.mission?.mentorMessage, mentor.name, mentor.greetingLead);
@@ -483,13 +438,13 @@ export default function ExcelLearningPlatform({
       completed_at: completedAt,
       time_spent_seconds: timeSpent,
       answer_attempts: attempts,
-      game_id: gameId ?? null,
+      game_id: gameId,
       game_assignment_id: assignmentId ?? null,
       ...(response !== undefined ? { discussion_response: response } : {}),
     });
     if (record[0]) await savePendingChatData(record[0].id);
 
-    if (gameId && !linked) {
+    if (!linked) {
       await saveGuestPlayStats({
         game_id: gameId,
         lesson_id: lessonId,
@@ -539,7 +494,7 @@ export default function ExcelLearningPlatform({
           completion_time_string: elapsed,
           completed_at: completedAt,
           stars_earned: gameDefinition?.settings.rewards?.claimCost ?? 50,
-          game_id: gameId ?? null,
+          game_id: gameId,
         });
       } catch (error) {
         console.error('Failed to save leaderboard entry:', error);
@@ -667,12 +622,11 @@ export default function ExcelLearningPlatform({
   const lessonNumber = getLessonNumber(lessonState.currentLesson);
   const intro = isIntroLesson(lessonState.currentLesson);
   const final = isFinalLesson(lessonState.currentLesson);
-  const contentLoading = !gameId && !legacy;
-  const savedMarkdown = gameId ? currentLesson?.markdownContent : legacy?.lesson?.markdown_content;
-  const savedTeaching = gameId ? currentLesson?.teachingContent : legacy?.lesson?.teaching_content;
+  const savedMarkdown = currentLesson?.markdownContent;
+  const savedTeaching = currentLesson?.teachingContent;
   const lessonMarkdown = savedMarkdown?.trim() || savedTeaching?.trim();
-  const interactiveUrl = gameId ? currentLesson?.geniallyLink : interactiveMaterialUrl(legacy?.lesson?.genially_link);
-  const flow = gameId ? currentLesson?.learningFlow : readLearningFlow(legacy?.lesson?.learning_flow);
+  const interactiveUrl = currentLesson?.geniallyLink;
+  const flow = currentLesson?.learningFlow;
   const showTabs = lessonTabs({ intro, final, flow, interactive: Boolean(interactiveUrl), challengeType });
   const challengeTab = showTabs.find(tab => tab !== 'content');
 
@@ -685,7 +639,7 @@ export default function ExcelLearningPlatform({
 
   const handleSendMessage = async () => {
     const hasContent = chatInput.trim() || imagePreview;
-    if (!hasContent || contentLoading) return;
+    if (!hasContent) return;
 
     const newMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -736,7 +690,7 @@ export default function ExcelLearningPlatform({
       // Where a message of this exchange is saved: a guest's right away without identity, a
       // completed lesson's with its learning record, otherwise as sent and tied to the record later
       const recordMessage = async (content: string, isUser: boolean, pendingContent = content) => {
-        if (gameId && !hasLinkedStudent(gameId)) {
+        if (!hasLinkedStudent(gameId)) {
           await saveGuestChatMessage({
             game_id: gameId,
             lesson_id: lessonState.currentLesson,
@@ -751,14 +705,14 @@ export default function ExcelLearningPlatform({
             message_content: content,
             is_user: isUser,
             timestamp: new Date().toISOString(),
-            game_id: gameId ?? null,
+            game_id: gameId,
           });
           if (!isUser) return;
           const questionCountRecord = await getOrCreateQuestionCount({
             learning_record_id: learningRecordId,
             student_id: studentId,
             lesson_id: lessonState.currentLesson,
-            game_id: gameId ?? null,
+            game_id: gameId,
           });
           if (questionCountRecord) await incrementQuestionCount(questionCountRecord.id, gameId);
         } else {
@@ -835,7 +789,7 @@ export default function ExcelLearningPlatform({
       message_content: message.content,
       is_user: message.is_user,
       timestamp: message.timestamp,
-      game_id: gameId ?? null,
+      game_id: gameId,
     });
     return saved !== null;
   };
@@ -855,14 +809,14 @@ export default function ExcelLearningPlatform({
           message_content: message.content,
           is_user: message.is_user,
           timestamp: message.timestamp,
-          game_id: gameId ?? null,
+          game_id: gameId,
         }),
         countQuestions: async count => {
           const questionCountRecord = await getOrCreateQuestionCount({
             learning_record_id: learningRecordId,
             student_id: studentId,
             lesson_id: lessonId,
-            game_id: gameId ?? null,
+            game_id: gameId,
           });
           if (!questionCountRecord) return;
           for (let i = 0; i < count; i++) await incrementQuestionCount(questionCountRecord.id, gameId);
@@ -968,7 +922,7 @@ export default function ExcelLearningPlatform({
       <a className="quest-skip" href="#lesson-workspace">跳至任務工作臺</a>
       <header className="quest-header" inert={lessonState.showChat && (compactChat || isExpanded)}>
         <div className="quest-header-inner">
-          <Link href={homeHref} aria-label="返回任務基地"><GameBrand game={gameDefinition} legacy={!gameId} /></Link>
+          <Link href={homeHref} aria-label="返回任務基地"><GameBrand game={gameDefinition} /></Link>
           <div className="quest-player-stats"><span>Lv. {lessonState.level}</span><span>{lessonState.exp} XP</span><span><Star size={16} aria-hidden="true" />{lessonState.stars}</span></div>
         </div>
       </header>
@@ -1010,7 +964,7 @@ export default function ExcelLearningPlatform({
             
             {showTabs.includes('content') && (
               <TabsContent value="content">
-                <LessonReading loading={contentLoading} title={currentLesson?.title}
+                <LessonReading title={currentLesson?.title}
                   markdown={lessonMarkdown || (isClient ? currentLesson?.content : undefined)}
                   interactiveUrl={challengeTab !== 'game' ? interactiveUrl : undefined} />
               </TabsContent>
@@ -1082,7 +1036,7 @@ export default function ExcelLearningPlatform({
           mentor={mentor} template={visualTemplate} messages={chatMessages} prompts={promptOptions}
           input={chatInput} onInputChange={setChatInput}
           imagePreview={imagePreview} onImageSelected={setImagePreview} onCancelImage={handleCancelImage}
-          sendDisabled={contentLoading || (!chatInput.trim() && !imagePreview)} onSend={handleSendMessage}
+          sendDisabled={!chatInput.trim() && !imagePreview} onSend={handleSendMessage}
           onInsertPrompt={handleInsertPreset} onToggleExpand={toggleExpand} onClose={toggleChat} />
 
         {!lessonState.showChat && (
