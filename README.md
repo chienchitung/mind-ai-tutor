@@ -34,6 +34,7 @@ mind-ai-tutor/
 │   └── scripts/    #   較早期、手動在 SQL Editor 執行的 SQL 與其測試
 ├── public/         # 靜態資源（品牌圖、字型、pdf.js worker、模型檔）
 ├── docs/           # 架構說明、資料庫說明、功能文件（索引見 docs/README.md）
+├── loadtest/       # 壓力測試腳本：模擬全班同時讀題、作答、問 AI 助教（見 loadtest/README.md）
 ├── .github/        # CI：型別檢查、測試、建置、遊戲樣板截圖比對
 ├── proxy.ts        # 全站身份驗證守門
 ├── next.config.ts  # 安全性標頭（CSP 等）+ /games 的 Multi-Zones rewrite
@@ -47,12 +48,11 @@ mind-ai-tutor/
 - **身份驗證**：Email/密碼登入、Google OAuth、忘記密碼／重設密碼、Supabase Auth 管理
 - **學生與班級**：學生名冊、班級、把數位遊戲指派給班級（班級專屬連結）、出席與作業紀錄
 - **課程管理（Lessons）**：建立、編輯教材內容
-- **數位遊戲（Digital Games）**：資料驅動的遊戲引擎（3D 島嶼地圖、6 種視覺樣板、AI 助教 Ellis），關卡內容、順序、AI 助教提示詞、獎勵設定都可在教師端調整，不用改遊戲引擎程式碼；答案在伺服器端比對
+- **數位遊戲（Digital Games）**：資料驅動的遊戲引擎（3D 地圖、8 種視覺樣板與各自的配樂、AI 助教 Ellis），關卡內容、順序、AI 助教提示詞、獎勵設定都可在教師端調整，不用改遊戲引擎程式碼；答案在伺服器端比對
 - **AI 測驗（AI Quiz）**：用 Gemini 產生測驗題目、練習題、學習分析，可分享公開連結讓學生作答
 - **課堂即時模式（Live Session）**：老師開一場即時課堂，投影片（含雙螢幕投影與畫筆）＋投票／問答／即時反應，學生用代碼加入，不需要帳號；可錄音並由 AI 整理課後筆記
 - **課堂工具**：課程計時器、隨機抽籤報告順序，可全螢幕投影
 - **行事曆（Events）**：活動排程，支援標籤、狀態、優先順序篩選
-- **學生反饋（Feedback）**：老師與家長／學生之間的意見往來
 - **活動紀錄（Activities）**：系統通知與異動紀錄
 - **學習報告（Reports）**：全班停在哪一關、每位學生的完成率與學習時間軸、AI 助教對話（含還沒完成的關卡）、AI 學習分析
 - **工作區（Team Workspace）**：一個帳號可以建立/加入一個工作區，邀請其他老師共用課程與活動；既有資料預設不共用，需要老師手動選擇分享
@@ -68,8 +68,8 @@ mind-ai-tutor/
 - **後端／資料庫**：Supabase（Postgres + Auth + Row Level Security + Realtime）
 - **AI**：Google Gemini（`@google/genai`），伺服器端呼叫，API 金鑰不外流到瀏覽器
 - **狀態管理**：React Context、TanStack Query
-- **資料視覺化**：Chart.js、Recharts、Nivo
-- **文件匯出**：PDF（jsPDF/html2pdf）、DOCX、PPTX（pptxgenjs）、Excel（exceljs）
+- **資料視覺化**：Recharts
+- **文件匯出**：PDF（html2pdf.js）、DOCX（docx）、PPTX（以 JSZip 自行產生，見 `lib/powerpoint.ts`）、Excel（exceljs）
 - **測試**：Vitest + Testing Library
 - **部署**：Vercel（主站與 `game-engine/` 各自獨立部署）
 
@@ -128,7 +128,7 @@ npm run dev
 ```bash
 npm test              # vitest run
 npx tsc --noEmit -p . # TypeScript 型別檢查
-npm run lint          # ESLint（主站；game-engine 目前跑不起來，見 game-engine/README.md）
+npm run lint          # ESLint（game-engine 在自己的資料夾另外跑 npm run lint）
 npm run build         # production build
 ```
 

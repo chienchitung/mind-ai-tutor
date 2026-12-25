@@ -31,4 +31,4 @@
 | [`live-session-design.md`](./history/live-session-design.md) | 2026-08-31 | 即時課堂介面調整與投影工具 |
 | [`classroom-experience-followup.md`](./history/classroom-experience-followup.md) | 2026-09-01 | 活動紀錄、課程編輯、emoji 回應、刪除場次 |
 | [`game-engine-mission-redesign.md`](./history/game-engine-mission-redesign.md) | 2026-09 | 遊戲任務模板改版 |
-| [`lesson_order_implementation.md`](./history/lesson_order_implementation.md) | 早期 | `lesson_order_mappings` 關卡排序（**已不使用**，新遊戲以 `digital_games.lesson_ids` 為準） |
+| [`lesson_order_implementation.md`](./history/lesson_order_implementation.md) | 早期 | `lesson_order_mappings` 關卡排序（**資料表已於 2026-12 刪除**，關卡順序以 `digital_games.lesson_ids` 為準） |

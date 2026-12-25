@@ -34,6 +34,7 @@ mind-ai-tutor/
 │   └── scripts/    #   Older SQL run by hand in the SQL editor, plus their tests
 ├── public/         # Static assets (brand images, fonts, pdf.js worker, models)
 ├── docs/           # Architecture, database reference, feature docs (index: docs/README.md)
+├── loadtest/       # Load tests: a class reading questions, answering and asking the AI tutor at once (see loadtest/README.md)
 ├── .github/        # CI: type-check, tests, build, game template snapshot diffs
 ├── proxy.ts        # App-wide auth gate
 ├── next.config.ts  # Security headers (CSP, etc.) + the /games Multi-Zones rewrite
@@ -47,12 +48,11 @@ mind-ai-tutor/
 - **Auth**: email/password, Google OAuth, forgot/reset password, Supabase Auth
 - **Students and classes**: roster, classes, assigning digital games to a class (class-specific links), attendance and assignments
 - **Lessons**: create and edit teaching content
-- **Digital Games**: a data-driven game engine (3D island map, 6 visual templates, the Ellis AI tutor) - level content, order, the AI tutor's prompt, and rewards are all configured from the teacher app, no engine code changes needed; answers are checked server-side
+- **Digital Games**: a data-driven game engine (3D map, 8 visual templates with their own soundtracks, the Ellis AI tutor) - level content, order, the AI tutor's prompt, and rewards are all configured from the teacher app, no engine code changes needed; answers are checked server-side
 - **AI Quiz**: Gemini-generated quizzes, practice exercises, and learning analysis, with shareable public links for students to take them
 - **Live Session**: a teacher runs a live class - slides (with dual-screen projection and pen tools) plus polls/Q&A/live reactions; students join with a code, no account needed; classes can be recorded, with AI-written notes afterwards
 - **Classroom tools**: a class timer and a random presentation order, ready to project full screen
 - **Events**: a calendar with tag/status/priority filters
-- **Feedback**: two-way notes between teachers and parents/students
 - **Activities**: system notifications and change history
 - **Reports**: where the class is in each game, each student's completion and learning timeline, AI tutor conversations (including lessons not yet completed), AI learning analysis
 - **Team Workspace**: an account can create or join one workspace to share lessons and events with other teachers; pre-existing data is not shared automatically - a teacher opts in per resource
@@ -68,8 +68,8 @@ mind-ai-tutor/
 - **Backend/DB**: Supabase (Postgres + Auth + Row Level Security + Realtime)
 - **AI**: Google Gemini (`@google/genai`), called server-side only - the API key never reaches the browser
 - **State**: React Context, TanStack Query
-- **Data viz**: Chart.js, Recharts, Nivo
-- **Document export**: PDF (jsPDF/html2pdf), DOCX, PPTX (pptxgenjs), Excel (exceljs)
+- **Data viz**: Recharts
+- **Document export**: PDF (html2pdf.js), DOCX (docx), PPTX (built with JSZip, see `lib/powerpoint.ts`), Excel (exceljs)
 - **Testing**: Vitest + Testing Library
 - **Deployment**: Vercel (this app and `game-engine/` deployed as separate projects)
 
@@ -128,7 +128,7 @@ Open [http://localhost:3000](http://localhost:3000).
 ```bash
 npm test              # vitest run
 npx tsc --noEmit -p . # TypeScript type-check
-npm run lint           # ESLint (main app; game-engine's currently fails to start, see game-engine/README.md)
+npm run lint           # ESLint (run npm run lint separately inside game-engine/)
 npm run build          # production build
 ```
 
