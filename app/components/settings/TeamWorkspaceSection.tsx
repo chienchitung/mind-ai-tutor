@@ -151,7 +151,6 @@ export function TeamWorkspaceSection() {
   const shareResources: { rpc: string; labelZh: string; labelEn: string }[] = [
     { rpc: 'share_my_events_with_team', labelZh: '活動', labelEn: 'events' },
     { rpc: 'share_my_lessons_with_team', labelZh: '課程', labelEn: 'lessons' },
-    { rpc: 'share_my_feedback_with_team', labelZh: '回饋', labelEn: 'feedback items' },
     { rpc: 'share_my_digital_games_with_team', labelZh: '數位遊戲', labelEn: 'digital games' },
   ];
 
@@ -247,8 +246,8 @@ export function TeamWorkspaceSection() {
           <div className="flex items-start justify-between gap-3 rounded-lg border bg-muted/30 p-3">
             <p className="text-sm text-muted-foreground">
               {zh
-                ? '你在加入這個工作區之前建立的課程、活動、回饋與數位遊戲，其他成員還看不到。分享後就能一起共編。'
-                : "Lessons, events, feedback, and digital games you created before joining this workspace aren't visible to other members yet. Share them to start co-editing."}
+                ? '你在加入這個工作區之前建立的課程、活動與數位遊戲，其他成員還看不到。分享後就能一起共編。'
+                : "Lessons, events and digital games you created before joining this workspace aren't visible to other members yet. Share them to start co-editing."}
             </p>
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={shareAll} className="shrink-0">
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Share2 className="mr-2 h-4 w-4" />}

@@ -191,7 +191,6 @@ describe('TeamWorkspaceSection', () => {
       const counts: Record<string, number> = {
         share_my_events_with_team: 12,
         share_my_lessons_with_team: 3,
-        share_my_feedback_with_team: 0,
         share_my_digital_games_with_team: 1,
       };
       return Promise.resolve({ data: counts[name] ?? 0, error: null });
@@ -201,6 +200,7 @@ describe('TeamWorkspaceSection', () => {
     fireEvent.click(await screen.findByRole('button', { name: '分享我的舊資料' }));
 
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith('share_my_digital_games_with_team'));
+    expect(mocks.rpc).not.toHaveBeenCalledWith('share_my_feedback_with_team');
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
       title: '已分享',
       description: '已把12 筆活動、3 筆課程、1 筆數位遊戲加入工作區，其他成員現在看得到。',
