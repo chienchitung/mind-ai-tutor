@@ -842,31 +842,6 @@ export type Database = {
           },
         ]
       }
-      lesson_order_mappings: {
-        Row: {
-          created_at: string | null
-          game_id: string
-          id: string
-          mapping: NonNullable<Json>
-          user_id: string
-        }
-        ComputedFields: never
-        Insert: {
-          created_at?: string | null
-          game_id: string
-          id?: string
-          mapping?: NonNullable<Json>
-          user_id: string
-        }
-        Update: {
-          created_at?: string | null
-          game_id?: string
-          id?: string
-          mapping?: NonNullable<Json>
-          user_id?: string
-        }
-        Relationships: []
-      }
       lessons: {
         Row: {
           created_at: string | null
@@ -1905,7 +1880,6 @@ export type Database = {
         }[]
       }
       get_public_game_manifest: { Args: { p_game_id: string }; Returns: Json }
-      get_public_lesson: { Args: { p_lesson_id: string }; Returns: Json }
       get_public_live_class_survey: {
         Args: { p_code: string; p_survey_id: string }
         Returns: {
@@ -1998,10 +1972,6 @@ export type Database = {
         Returns: number
       }
       share_my_events_with_team: {
-        Args: Record<PropertyKey, never>
-        Returns: number
-      }
-      share_my_feedback_with_team: {
         Args: Record<PropertyKey, never>
         Returns: number
       }
