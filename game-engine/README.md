@@ -8,7 +8,7 @@
 
 | 路徑 | 用途 |
 | --- | --- |
-| `/games/<gameId>` | 遊戲首頁：3D 島嶼地圖（瀏覽器不支援 WebGL 或關卡數超出島嶼能排的範圍時，改用路線圖）、等級與星星、排行榜 |
+| `/games/<gameId>` | 遊戲首頁：3D 地圖（瀏覽器不支援 WebGL 或關卡數超出 3D 地圖能排的範圍時，改用路線圖）、等級與星星、排行榜 |
 | `/games/<gameId>/lessons/<lessonId>` | 關卡：任務挑戰、學習資料、AI 助教 Ellis |
 | `?assignment=<id>` | 班級專屬連結：學習紀錄與排行榜歸到該班級（`game_assignments`） |
 | `/games/api/chat` | AI 助教的伺服器端 API（Gemini），有來源檢查與每台裝置每日提問上限 |
@@ -102,7 +102,7 @@ src/
 │   ├── api/chat/            # AI 助教 API
 │   └── visual-qa/           # CI 截圖用的示範頁
 ├── components/
-│   ├── island/              # 3D 島嶼（React Three Fiber）
+│   ├── island/              # 3D 地圖（React Three Fiber；資料夾沿用早期的 island 命名）
 │   ├── lesson/              # 關卡頁的畫面：課程內容、AI 助教面板與訊息、完成獎勵視窗、Markdown 樣式
 │   ├── QuestHome.tsx        # 首頁版面
 │   └── LessonChallenge.tsx  # 作答區
@@ -113,7 +113,7 @@ src/
 │   ├── game-storage.ts      # localStorage key 與班級切換
 │   ├── chat-log.ts          # AI 對話即時儲存
 │   ├── lesson-format.ts     # 題目與解析的文字整理、AI 助教回覆的錯誤訊息
-│   └── island/              # 島嶼排版、角色移動、鍵盤操作、解鎖慶祝
+│   └── island/              # 3D 地圖排版、角色移動、鍵盤操作、解鎖慶祝
 └── types/
 ```
 
@@ -138,7 +138,7 @@ GEMINI_MODEL=               # 選填，未設定則用程式內建預設值
 GAME_ALLOWED_ORIGINS=       # 選填，AI 助教 API 允許的來源，預設為正式網域
 ```
 
-`npm run lint` 目前跑不起來，因為 ESLint 10 和 React 的檢查外掛不相容，CI 也還沒檢查這一項。
+`npm run lint` 和型別檢查、測試、建置一樣，都在 CI 的 game-engine 檢查裡執行。
 
 改動 `game-engine/` 的 PR 會跑樣板畫面比對，見 [`visual/README.md`](./visual/README.md)。
 
