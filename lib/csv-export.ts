@@ -27,10 +27,6 @@ export function exportLearningRecordsToCsv(
   records: LearningRecord[], 
   studentName: string
 ): void {
-  // Debug logs
-  console.log('Exporting records:', records.length);
-  console.log('Student name:', studentName);
-  
   if (!records || records.length === 0) return;
   
   try {

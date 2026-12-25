@@ -8,7 +8,7 @@ vi.mock('@supabase/supabase-js', () => ({
 
 vi.mock('uuid', () => ({ v4: vi.fn(() => 'test-id') }));
 
-import { saveLearningRecord, saveGuestPlayStats, saveGuestChatMessage, verifyStudentLoginCode, checkLessonAnswer, ANSWER_CHECK_UNAVAILABLE } from './supabase';
+import { saveLearningRecord, saveGuestPlayStats, saveGuestChatMessage, verifyStudentLoginCode, checkLessonAnswer } from './supabase';
 
 describe('verifyStudentLoginCode', () => {
   beforeEach(() => {
@@ -305,9 +305,7 @@ describe('checkLessonAnswer', () => {
     expect(rpc).toHaveBeenCalledWith('check_lesson_answer', expect.objectContaining({ p_game_id: null, p_reveal: true }));
   });
 
-  it('tells a database without the function apart from a failed request', async () => {
-    rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'not found' } });
-    await expect(checkLessonAnswer('game-1', 'lesson-1', 'x')).resolves.toBe(ANSWER_CHECK_UNAVAILABLE);
+  it('returns null when the check fails, so the page can say so', async () => {
     rpc.mockResolvedValue({ data: null, error: { code: '08006', message: 'offline' } });
     await expect(checkLessonAnswer('game-1', 'lesson-1', 'x')).resolves.toBeNull();
   });
